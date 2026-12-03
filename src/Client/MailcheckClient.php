@@ -27,6 +27,16 @@ use Throwable;
  *   continent_code, continent_name, region, district, timezone_name, connection_type, asn_number,
  *   asn_org, asn, currency_code, currency_name, language_code, language_name, success, premium
  *
+ * Phone checks (phone()) carry the platform's answer:
+ *   number (as given), valid, reason (not_a_number, invalid_country_code, too_short, too_long, invalid_length,
+ *   invalid; null when valid), e164, international, national, dial (the digits to dial from the default
+ *   country), extension, country {iso, iso3, name, calling_code} (or null),
+ *   type (mobile, fixed_line, fixed_line_or_mobile, toll_free, premium_rate, shared_cost, voip, personal_number,
+ *   pager, uan, voicemail, unknown), location, time_zones (a list),
+ *   network {original (who the number range was given to), current, serviced_by, ported, checked_at; the last
+ *   four only for South African numbers, from the number portability database, and null when not known}.
+ *   When not valid, only number, valid, reason and country (the country it was read as, or null) are set.
+ *
  * Exchange rates (exchangeRate()): from, to, date (the UTC day of the rate), rate (how many `to`
  * one `from` buys), cached, stale, fetched_at.
  */
@@ -240,6 +250,38 @@ class MailcheckClient
         }
 
         return $result;
+    }
+
+    /**
+     * Check a phone number (token ability phone:check): whether it is valid, its formats, country, type and
+     * network. A number written without a country code is read as a number of $country, else of the
+     * application's default country, else South Africa's; `default_country` says which was used. An invalid
+     * number is an answer, not an error: `data.valid` is false and `data.reason` says why.
+     *
+     * South African numbers are also looked up in the number portability database: `data.network.current` is
+     * the network serving the number now and `data.network.ported` whether it moved. `network_lookup` says where
+     * that came from: cached (the platform reuses an answer for 90 days), fetched, stale (the database couldn't be
+     * reached: an older answer), unavailable (it couldn't be reached and nothing was kept) or skipped (not a
+     * valid South African number). Other numbers get only `data.network.original`, who the range was given to.
+     *
+     * @param  string|null  $country  ISO 3166 alpha-2 code of the country of a number without a country code, e.g. "ZA"
+     * @return array{data: array<string, mixed>, default_country: string, network_lookup: string}
+     *
+     * @throws MailcheckApiException 422 for a missing number or an unknown country
+     */
+    public function phone(string $number, ?string $country = null): array
+    {
+        $country = blank($country) ? null : strtoupper(trim((string) $country));
+        $response = $this->request('post', 'phone', array_filter([
+            'number' => trim($number),
+            'country' => $country,
+        ], fn ($v) => $v !== null));
+
+        return [
+            'data' => (array) $response->json('data'),
+            'default_country' => (string) $response->json('meta.default_country', $country ?? ''),
+            'network_lookup' => (string) $response->json('meta.network_lookup', 'skipped'),
+        ];
     }
 
     /**

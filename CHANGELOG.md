@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.7 (2026-12-03), pre-release
+
+- `Mailcheck::phone($number, $country = null)`: whether a phone number is valid, its formats (`e164`, `international`, `national`, `dial`), country, type and the network its range was given to (`POST /api/v2/phone`, token ability `phone:check`). A number without a country code is read as a number of `$country`, else of the application's default country, else South Africa's. An invalid number is an answer (`valid` false, with a `reason`), not an exception; a missing number or an unknown country throws (422). South African numbers also get the network serving them now and whether they were ported, from the number portability database (`network_lookup`: cached, fetched, stale, unavailable or skipped). Phone checks fail over between workers like every other call.
+- `mailchecker:phone {number} {--country=}` command.
+- `Mailcheck::fake()` answers phone checks for South African, UK and Romanian numbers (…00 ported, …99 portability database unreachable, too short or too long, …); `withPhones([...])`, `assertPhoneChecked()`, `assertNoPhoneChecks()`.
+
 ## 0.0.6 (2026-11-27), pre-release
 
 - **Servers by host, with failover.** `MAILCHECKER_HOSTS` lists the Mail Checker workers, separated by commas (`ck1.weanswer.it,ck2.weanswer.it`); the API is `https://<host>/api/v2` on each (a port, or `http://` for a local Mail Checker, can be given). **Not set or empty, the WeAnswer workers ck1 and ck2 are used**, so most apps need only `MAILCHECKER_API_TOKEN`. `MAILCHECKER_API_URL` is no longer read: remove it, or replace it with `MAILCHECKER_HOSTS` if it pointed elsewhere.

@@ -15,6 +15,7 @@ use MailcheckerTools\Testing\FakeMailcheckClient;
  * @method static array{url: string|null, secret: string, events: list<string>} updateWebhook(?string $url, bool $rotateSecret = false)
  * @method static array{ok: bool, status: int|null, error: string|null} testWebhook()
  * @method static array{data: array<string, mixed>, cached: bool, stale: bool, fetched_at: string|null} geoip(string $ip)
+ * @method static array{data: array<string, mixed>, default_country: string, network_lookup: string} phone(string $number, ?string $country = null)
  * @method static array{from: string, to: string, date: string, rate: float, cached: bool, stale: bool, fetched_at: string|null} exchangeRate(string $from, string $to, \DateTimeInterface|string|null $date = null)
  * @method static float convert(float|int $amount, string $from, string $to, \DateTimeInterface|string|null $date = null)
  *
@@ -27,6 +28,7 @@ class Mailcheck extends Facade
      *
      *     Mailcheck::fake(['bad@example.com' => 'invalid', '*' => 'valid']);
      *     Mailcheck::fake()->withGeoip(['81.196.40.181' => ['city' => 'Deva', 'country_code' => 'RO']]);
+     *     Mailcheck::fake()->withPhones(['082 123 4567' => ['network' => ['current' => 'Cell C', 'ported' => true]]]);
      *     Mailcheck::fake()->withExchangeRates(['USD/ZAR' => 18.2]);
      *
      * @param  array<string, string|array<string, mixed>>  $results  email (or "*") => valid|invalid|unknown, or ['result' => …, 'disposable' => true, …]

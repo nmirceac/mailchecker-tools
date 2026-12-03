@@ -4,7 +4,8 @@ return [
     /*
      * The Mail Checker API. The token is an application token from the portal
      * (Applications → API), with the abilities checks:run, checks:read and webhook:manage
-     * (and geoip:lookup for Mailcheck::geoip(), forex:read for Mailcheck::exchangeRate()).
+     * (and geoip:lookup for Mailcheck::geoip(), phone:check for Mailcheck::phone(), forex:read for
+     * Mailcheck::exchangeRate()).
      */
     'api' => [
         // The Mail Checker workers, separated by commas: ck1.weanswer.it,ck2.weanswer.it (the default when

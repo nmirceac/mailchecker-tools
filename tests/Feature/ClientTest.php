@@ -255,16 +255,18 @@ class ClientTest extends TestCase
         $this->assertSame([self::CK1.'/checks', self::CK2.'/checks'], $this->sentUrls());
     }
 
-    public function test_geoip_and_exchange_rates_fail_over_too(): void
+    public function test_geoip_phone_checks_and_exchange_rates_fail_over_too(): void
     {
         Http::fake([
             self::CK1.'/*' => $this->refused(),
             self::CK2.'/geoip/*' => Http::response(['data' => ['ip' => '8.8.8.8', 'success' => true], 'meta' => ['cached' => true, 'stale' => false, 'fetched_at' => null]]),
+            self::CK2.'/phone' => Http::response(['data' => ['number' => '082 123 4567', 'valid' => true], 'meta' => ['default_country' => 'ZA', 'network_lookup' => 'cached']]),
             self::CK2.'/forex/*' => Http::response(['data' => ['from' => 'USD', 'to' => 'ZAR', 'date' => '2026-11-26', 'rate' => 17.5], 'meta' => ['cached' => true, 'stale' => false, 'fetched_at' => null]]),
         ]);
         $client = $this->twoWorkers();
 
         $this->assertTrue($client->geoip('8.8.8.8')['data']['success']);
+        $this->assertTrue($client->phone('082 123 4567')['data']['valid']);
         $this->assertSame(17.5, $client->exchangeRate('USD', 'ZAR')['rate']);
     }
 

@@ -2,16 +2,17 @@
 
 Laravel client for the **WeAnswer Mail Checker** (API v2): check whether email addresses exist,
 synchronously, asynchronously or in batches, receive the results as signed webhooks, keep them in
-your own table, and validate form input. Also look up the location of IP addresses and get currency
-exchange rates.
+your own table, and validate form input. Also look up the location of IP addresses, check phone numbers
+and get currency exchange rates.
 
 * `Mailcheck::check()`: one typed client for the API (retries are safe: every check carries a reference)
 * `EmailCheck` model + `mailchecker_checks` table, kept up to date by webhooks
 * webhook receiver with signature verification, de-duplication, a hook and a Laravel event
 * `new DeliverableEmail` validation rule, with a local cache
 * `Mailcheck::geoip()`: country, city, ISP and ASN of an IPv4 or IPv6 address
+* `Mailcheck::phone()`: whether a phone number is valid, its formats, country, type and network (for South African numbers, the network serving it now and whether it was ported)
 * `Mailcheck::exchangeRate()` and `Mailcheck::convert()`: daily exchange rates (AUD, CAD, CHF, EUR, GBP, JPY, RON, SEK, USD, ZAR)
-* `mailchecker:setup`, `mailchecker:check`, `mailchecker:sync`, `mailchecker:geoip` and `mailchecker:forex` commands
+* `mailchecker:setup`, `mailchecker:check`, `mailchecker:sync`, `mailchecker:geoip`, `mailchecker:phone` and `mailchecker:forex` commands
 * `Mailcheck::fake()` for your tests
 
 PHP 8.1+, Laravel 10, 11, 12 and 13.
@@ -26,8 +27,8 @@ php artisan migrate
 ```
 
 Ask for an application and a token in the Mail Checker portal (**Applications → API**), with the
-abilities `checks:run`, `checks:read` and `webhook:manage` (and `geoip:lookup` for GeoIP, `forex:read` for
-exchange rates), then:
+abilities `checks:run`, `checks:read` and `webhook:manage` (and `geoip:lookup` for GeoIP, `phone:check` for
+phone numbers, `forex:read` for exchange rates), then:
 
 ```dotenv
 MAILCHECKER_API_TOKEN=12|mc_…
@@ -150,6 +151,48 @@ $geo['fetched_at'];             // when it was looked up (null for private addre
   and nothing is cached it throws with status 503 (`isRetryable()` is true).
 * Lookups count towards the application's per-minute limit. Timeout: `MAILCHECKER_GEOIP_TIMEOUT` (10 s).
 * From the command line: `php artisan mailchecker:geoip 81.196.40.181`.
+
+## Phone numbers
+
+```php
+use MailcheckerTools\Facades\Mailcheck;
+
+$phone = Mailcheck::phone('079 477 0100');         // read as a number of the application's default country
+$phone = Mailcheck::phone('0721 234 567', 'RO');   // or of the country you name (ISO code)
+
+$phone['data']['valid'];                  // false: see reason
+$phone['data']['e164'];                   // "+27794770100": the one to store
+$phone['data']['international'];          // "+27 79 477 0100"
+$phone['data']['national'];               // "079 477 0100"
+$phone['data']['dial'];                   // "0794770100": what to dial from the default country
+$phone['data']['country']['iso'];         // "ZA"
+$phone['data']['type'];                   // "mobile", "fixed_line", "toll_free", "voip", …
+$phone['data']['network']['original'];    // "Vodacom": who the number range was given to
+$phone['data']['network']['current'];     // "MTN": the network serving the number now (South African numbers)
+$phone['data']['network']['ported'];      // true: it moved (South African numbers)
+$phone['default_country'];                // "ZA": the country used for numbers without a country code
+$phone['network_lookup'];                 // "fetched", "cached", "stale", "unavailable" or "skipped"
+```
+
+* Numbers are read the way people write them: `082 123 4567`, `+27 (0) 82 123 4567`, `0027…`, `27…`. A number
+  without a country code is read as a number of the country you name, else of the application's default
+  country (set on the application in the portal), else South Africa's; `default_country` says which.
+* An invalid number is an answer, not an error: `valid` is false and `reason` says why (`not_a_number`,
+  `invalid_country_code`, `too_short`, `too_long`, `invalid_length`, `invalid`). The formats, type, location
+  and network are then null; `country` is the country it was read as, if any.
+* **South African numbers** are also looked up in the number portability database: `network.current` is the
+  network serving the number now, `network.ported` whether it moved from the network its range was given to,
+  `network.serviced_by` the database's own words (`MTN/MTNSP`) and `network.checked_at` when it was asked. The
+  Mail Checker reuses an answer for 90 days (and keeps each number's history). `network_lookup` says where they came from: `cached`,
+  `fetched` (asked now), `stale` (the database couldn't be reached: an older answer) or `unavailable`
+  (couldn't be reached and nothing kept: those fields are null).
+* **Other numbers** get the range holder only (`network.original`), and `network_lookup` is `skipped`.
+* Also in `data`: `number` (as given), `extension`, `country` (`iso`, `iso3`, `name`, `calling_code`), `location`
+  (a country, or a city for some fixed lines) and `time_zones`.
+* A missing number or an unknown country throws a `MailcheckApiException` with status 422.
+* Checks count towards the application's per-minute limit. Timeout: `MAILCHECKER_API_TIMEOUT` (10 s; the Mail
+  Checker answers within a few seconds even when it asks the portability database).
+* From the command line: `php artisan mailchecker:phone "082 123 4567" [--country=ZA]`.
 
 ## Exchange rates
 
@@ -274,6 +317,34 @@ $fake = Mailcheck::fake()->withGeoip([
 
 $fake->assertGeoipLookedUp('81.196.40.181');
 $fake->assertNoGeoipLookups();
+```
+
+Phone numbers are read the way the Mail Checker reads them, for South Africa (the default country), the UK and
+Romania; South African numbers follow the Mail Checker's own fake portability database:
+
+| number | answer |
+|---|---|
+| `082 123 4567`, `+27 82 123 4567`, `0027…` | a valid South African mobile (`0[6-8]…`), not ported, on the network of its range (082 Vodacom, 083 MTN, 084 Cell C, 081 Telkom, …) |
+| ending in `00` | ported to MTN (`079 477 0100`: Vodacom → MTN) |
+| ending in `99` | the portability database couldn't be reached (`network_lookup` is `unavailable`) |
+| `021 123 4567` | a South African fixed line |
+| `+44 7700 900123`, `+40 721 234 567` (or `07…` with country GB or RO) | a UK or Romanian mobile, `network_lookup` `skipped` |
+| fewer or more than 9 digits after the `0` (10 for the UK) | `too_short` or `too_long` |
+| no digits; another country code or country | `not_a_number`; `invalid_country_code` |
+| an empty number, or a country that isn't two letters | a `MailcheckApiException` with status 422 |
+
+Override fields per number (as given), or throw:
+
+```php
+$fake = Mailcheck::fake()->withPhones([
+    '082 123 4567' => ['network' => ['current' => 'Cell C', 'ported' => true]],   // merged into the fake's answer
+    '084 123 4567' => ['network_lookup' => 'stale'],
+    '*' => new \MailcheckerTools\Client\MailcheckApiException('Too many requests.', 429),
+]);
+
+$fake->assertPhoneChecked('082 123 4567');
+$fake->assertPhoneChecked(fn (string $number, ?string $country) => $country === 'RO');
+$fake->assertNoPhoneChecks();
 ```
 
 Exchange rates default to round numbers (one EUR buys 0.8 GBP, 5 RON, 1.25 USD, 20 ZAR, so USD/ZAR is 16);

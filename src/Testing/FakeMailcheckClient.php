@@ -31,6 +31,30 @@ class FakeMailcheckClient extends MailcheckClient
     /** @var list<string> addresses looked up, in order */
     public array $geoipLookups = [];
 
+    /** @var array<string, array<string, mixed>|Throwable> phone answers by number as given ('*' for the rest) */
+    public array $phoneAnswers = [];
+
+    /** @var list<array{number: string, country: string|null}> phone numbers checked, in order */
+    public array $phoneChecks = [];
+
+    /**
+     * The countries the fake reads numbers of (others: invalid_country_code): the national number's digit
+     * groups, the first digits of mobile numbers, and who mobile ranges were given to.
+     */
+    private const PHONE_COUNTRIES = [
+        'ZA' => ['iso3' => 'ZAF', 'name' => 'South Africa', 'calling_code' => '27', 'groups' => [2, 3, 4], 'mobile' => '678', 'time_zone' => 'Africa/Johannesburg', 'network' => null],
+        'GB' => ['iso3' => 'GBR', 'name' => 'United Kingdom', 'calling_code' => '44', 'groups' => [4, 6], 'mobile' => '7', 'time_zone' => 'Europe/London', 'network' => 'Vodafone'],
+        'RO' => ['iso3' => 'ROU', 'name' => 'Romania', 'calling_code' => '40', 'groups' => [3, 3, 3], 'mobile' => '7', 'time_zone' => 'Europe/Bucharest', 'network' => 'Orange'],
+    ];
+
+    /** South African mobile ranges (after the 0) by network, and how the porting database names each (as the platform's fake porting driver). */
+    private const ZA_RANGES = [
+        '72' => 'Vodacom', '76' => 'Vodacom', '79' => 'Vodacom', '82' => 'Vodacom', '73' => 'MTN', '78' => 'MTN', '83' => 'MTN',
+        '62' => 'Cell C', '74' => 'Cell C', '84' => 'Cell C', '67' => 'Telkom', '68' => 'Telkom', '81' => 'Telkom',
+    ];
+
+    private const ZA_SERVICED_BY = ['Vodacom' => 'VODACOM/VODASP', 'MTN' => 'MTN/MTNSP', 'Cell C' => 'CELLC/CELLCSP', 'Telkom' => 'TELKOM/TELKOMSP'];
+
     /** @var array<string, float|Throwable> exchange rates by "FROM/TO" ('*' for the rest) */
     public array $exchangeRates = [];
 
@@ -175,6 +199,190 @@ class FakeMailcheckClient extends MailcheckClient
     public function assertNoGeoipLookups(): void
     {
         Assert::assertSame([], $this->geoipLookups, 'IP addresses were looked up unexpectedly.');
+    }
+
+    /**
+     * Canned phone answers by number, as given ('*' for the rest): fields merged over the fake's own answer
+     * for that number (country and network key by key; default_country and network_lookup set those), or an
+     * exception to throw.
+     *
+     *     Mailcheck::fake()->withPhones(['082 123 4567' => ['network' => ['current' => 'Cell C', 'ported' => true]]]);
+     *
+     * @param  array<string, array<string, mixed>|Throwable>  $answers
+     */
+    public function withPhones(array $answers): static
+    {
+        foreach ($answers as $number => $answer) {
+            $this->phoneAnswers[trim((string) $number)] = $answer;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Without a canned answer, numbers are read like the platform does, for South Africa (the default
+     * country), the United Kingdom and Romania only; South African numbers follow the platform's fake
+     * porting driver:
+     *
+     *   082 123 4567, +27 82 123 4567, 0027…    valid South African mobile (0[6-8]…), not ported, network by
+     *                                           range (082 Vodacom, 083 MTN, 084 Cell C, 081 Telkom, …)
+     *   …00                                     ported to MTN (079 477 0100: Vodacom → MTN)
+     *   …99                                     the porting database couldn't be reached (network_lookup unavailable)
+     *   021 …                                   a South African fixed line (no range holder)
+     *   +44 7700 900123, +40 721 234 567        a UK or Romanian number (network_lookup skipped)
+     *   fewer / more than 9 digits after the 0  too_short / too_long (10 for the UK)
+     *   no digits                               not_a_number
+     *   another country code or $country        invalid_country_code
+     *   an empty number, or a $country that isn't two letters: a 422 MailcheckApiException
+     */
+    public function phone(string $number, ?string $country = null): array
+    {
+        $number = trim($number);
+        $country = blank($country) ? null : strtoupper(trim((string) $country));
+        $this->phoneChecks[] = ['number' => $number, 'country' => $country];
+
+        $answer = $this->phoneAnswers[$number] ?? $this->phoneAnswers['*'] ?? [];
+        if ($answer instanceof Throwable) {
+            throw $answer;
+        }
+        if ($number === '') {
+            throw new MailcheckApiException('The number field is required.', 422, ['number' => ['The number field is required.']]);
+        }
+        if ($country !== null && preg_match('/^[A-Z]{2}$/', $country) !== 1) {
+            throw new MailcheckApiException('The country must be the ISO code of a country, such as ZA.', 422, ['country' => ['The country must be the ISO code of a country, such as ZA.']]);
+        }
+
+        $meta = array_intersect_key($answer, ['default_country' => true, 'network_lookup' => true]);
+        $data = self::phoneAnswer($number, $country, array_diff_key($answer, $meta));
+        $southAfrican = $data['valid'] === true && is_array($data['country']) && $data['country']['iso'] === 'ZA';
+        $lookup = match (true) {
+            ! $southAfrican => 'skipped',
+            is_array($data['network']) && ($data['network']['checked_at'] ?? null) === null => 'unavailable',
+            default => 'fetched',
+        };
+
+        return [
+            'data' => $data,
+            'default_country' => (string) ($meta['default_country'] ?? $country ?? 'ZA'),
+            'network_lookup' => (string) ($meta['network_lookup'] ?? $lookup),
+        ];
+    }
+
+    /**
+     * A phone answer in the platform's shape (see phone() for how numbers are read), with overrides merged
+     * over it (country and network key by key).
+     *
+     * @param  string|null  $country  the country of a number without a country code (default ZA)
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    public static function phoneAnswer(string $number, ?string $country = null, array $overrides = []): array
+    {
+        $number = trim($number);
+        $default = strtoupper($country ?? 'ZA');
+        $digits = (string) preg_replace('/\D/', '', $number);
+        $international = str_starts_with($number, '+') || str_starts_with($digits, '00');
+        if ($international && ! str_starts_with($number, '+')) {
+            $digits = substr($digits, 2);
+        }
+
+        $iso = $international ? null : $default;
+        if ($international) {
+            foreach (self::PHONE_COUNTRIES as $code => $known) {
+                if (str_starts_with($digits, $known['calling_code'])) {
+                    $iso = $code;
+                }
+            }
+        }
+        $info = $iso === null ? null : (self::PHONE_COUNTRIES[$iso] ?? null);
+
+        // The national number, without the trunk 0 (082…, +27 (0) 82…).
+        $national = $info === null ? '' : ($international ? substr($digits, strlen($info['calling_code'])) : $digits);
+        $national = str_starts_with($national, '0') ? substr($national, 1) : $national;
+        $reason = match (true) {
+            $digits === '' => 'not_a_number',
+            $info === null => 'invalid_country_code',
+            strlen($national) < array_sum($info['groups']) => 'too_short',
+            strlen($national) > array_sum($info['groups']) => 'too_long',
+            default => null,
+        };
+
+        $answer = [
+            'number' => $number, 'valid' => $reason === null, 'reason' => $reason,
+            'e164' => null, 'international' => null, 'national' => null, 'dial' => null, 'extension' => null,
+            'country' => $info === null || $digits === '' ? null : ['iso' => $iso, 'iso3' => $info['iso3'], 'name' => $info['name'], 'calling_code' => $info['calling_code']],
+            'type' => null, 'location' => null, 'time_zones' => [],
+            'network' => ['original' => null, 'current' => null, 'serviced_by' => null, 'ported' => null, 'checked_at' => null],
+        ];
+
+        if ($reason === null) {
+            $grouped = [];
+            $rest = $national;
+            foreach ($info['groups'] as $length) {
+                $grouped[] = substr($rest, 0, $length);
+                $rest = substr($rest, $length);
+            }
+            $grouped = implode(' ', $grouped);
+            $mobile = str_contains($info['mobile'], $national[0]);
+            $original = ! $mobile ? null : ($iso === 'ZA' ? (self::ZA_RANGES[substr($national, 0, 2)] ?? null) : $info['network']);
+
+            $answer = array_merge($answer, [
+                'e164' => "+{$info['calling_code']}{$national}",
+                'international' => "+{$info['calling_code']} {$grouped}",
+                'national' => "0{$grouped}",
+                'dial' => $iso === $default ? "0{$national}" : "00{$info['calling_code']}{$national}",
+                'type' => $mobile ? 'mobile' : 'fixed_line',
+                'location' => $info['name'],
+                'time_zones' => [$info['time_zone']],
+                'network' => $iso === 'ZA' ? self::southAfricanNetwork($national, $original) : ['original' => $original] + $answer['network'],
+            ]);
+        }
+
+        foreach ($overrides as $key => $value) {
+            $answer[$key] = is_array($value) && is_array($answer[$key] ?? null) && ! array_is_list($value) ? array_merge($answer[$key], $value) : $value;
+        }
+
+        return $answer;
+    }
+
+    /** Assert a number was checked ($times times), as given, or that a check matches the callback (number, country). */
+    public function assertPhoneChecked(string|Closure|null $number = null, int $times = 1): void
+    {
+        $matches = array_filter($this->phoneChecks, fn (array $checked) => match (true) {
+            $number === null => true,
+            $number instanceof Closure => (bool) $number($checked['number'], $checked['country']),
+            default => $checked['number'] === trim($number),
+        });
+
+        Assert::assertCount($times, $matches, 'Unexpected number of phone checks'.(is_string($number) ? " for {$number}" : '').'.');
+    }
+
+    public function assertNoPhoneChecks(): void
+    {
+        Assert::assertSame([], $this->phoneChecks, 'Phone numbers were checked unexpectedly.');
+    }
+
+    /**
+     * What the platform's fake porting driver says of a South African number: …00 ported to MTN, …99 no
+     * answer, others still with the network their range was given to (Telkom when not known).
+     *
+     * @return array{original: string|null, current: string|null, serviced_by: string|null, ported: bool|null, checked_at: string|null}
+     */
+    private static function southAfricanNetwork(string $national, ?string $original): array
+    {
+        $current = match (substr($national, -2)) {
+            '00' => 'MTN',
+            '99' => null,
+            default => $original ?? 'Telkom',
+        };
+
+        return [
+            'original' => $original,
+            'current' => $current,
+            'serviced_by' => $current === null ? null : (self::ZA_SERVICED_BY[$current] ?? null),
+            'ported' => $current === null ? null : str_ends_with($national, '00'),
+            'checked_at' => $current === null ? null : now()->utc()->toIso8601ZuluString(),
+        ];
     }
 
     /**

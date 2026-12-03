@@ -8,6 +8,7 @@ use MailcheckerTools\Client\MailcheckClient;
 use MailcheckerTools\Commands\CheckCommand;
 use MailcheckerTools\Commands\ForexCommand;
 use MailcheckerTools\Commands\GeoipCommand;
+use MailcheckerTools\Commands\PhoneCommand;
 use MailcheckerTools\Commands\SetupCommand;
 use MailcheckerTools\Commands\SyncCommand;
 use MailcheckerTools\Http\Controllers\WebhookController;
@@ -43,7 +44,7 @@ class MailcheckerToolsServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SetupCommand::class, CheckCommand::class, SyncCommand::class, GeoipCommand::class, ForexCommand::class]);
+            $this->commands([SetupCommand::class, CheckCommand::class, SyncCommand::class, GeoipCommand::class, PhoneCommand::class, ForexCommand::class]);
 
             $this->publishes([__DIR__.'/../config/mailchecker.php' => config_path('mailchecker.php')], 'mailchecker-tools-config');
             $this->publishes([__DIR__.'/../stubs/EmailCheck.stub' => app_path('Models/EmailCheck.php')], 'mailchecker-tools-models');
