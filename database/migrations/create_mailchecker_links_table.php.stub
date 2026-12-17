@@ -1,0 +1,48 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * The short links this app has made through the Mail Checker (MAILCHECKER_LINKS_STORE=true): a URL and
+ * reference shortened before are found here, and the clicks are kept up to date by the platform's
+ * links.clicks webhook events and by mailchecker:sync-links.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        $schema = Schema::connection(config('mailchecker.links.connection'));
+        $caseSensitive = in_array($schema->getConnection()->getDriverName(), ['mysql', 'mariadb'], true);
+
+        $schema->create(config('mailchecker.links.table', 'mailchecker_links'), function (Blueprint $table) use ($caseSensitive) {
+            $table->id();
+            // Codes are case-sensitive ("Bc7dFgH" and "bc7dfgh" are two links): MySQL's usual collations are not.
+            $code = $table->string('code', 16);
+            $caseSensitive && $code->charset('ascii')->collation('ascii_bin');
+            $table->unique('code');
+            $table->string('short_url', 255);
+            $table->text('url');                                   // the destination, as the platform stores it
+            $table->string('reference', 100)->nullable()->index();
+            $table->char('request_key', 40)->nullable()->index();  // the URL as this app asked for it, and the reference
+            $table->char('url_key', 40)->index();                  // the URL as stored, and the reference
+            $table->boolean('is_unique')->default(false);          // made with "unique": never the answer to another request
+            $table->string('state', 16)->default('active')->index(); // active, expired, disabled, deleted
+            $table->dateTime('expires_at')->nullable();
+            $table->unsignedInteger('clicks')->default(0);
+            $table->unsignedInteger('human_clicks')->default(0);   // without programs: the number to report
+            $table->unsignedInteger('qr_clicks')->default(0);      // people's, through the QR code
+            $table->dateTime('last_clicked_at')->nullable();
+            $table->dateTime('stats_at')->nullable();              // the clicks are as of this moment
+            $table->dateTime('made_at')->nullable();
+            $table->dateTime('deleted_at')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::connection(config('mailchecker.links.connection'))->dropIfExists(config('mailchecker.links.table', 'mailchecker_links'));
+    }
+};

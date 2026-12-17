@@ -4,12 +4,14 @@ namespace MailcheckerTools\Webhooks;
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use MailcheckerTools\Events\LinkClicksReported;
 use MailcheckerTools\MailcheckerTools;
 use MailcheckerTools\Models\EmailCheck;
+use MailcheckerTools\Storage\LinkStore;
 
 /**
  * Handles a verified webhook event:
- *   {"id", "type", "created_at", "application": {"id", "name"}, "data": {…check…}}
+ *   {"id", "type", "created_at", "application": {"id", "name"}, "data": {…a check, or link statistics…}}
  * Returns what happened, for the response body and for logs.
  */
 class WebhookProcessor
@@ -20,6 +22,7 @@ class WebhookProcessor
         return match ($event['type'] ?? null) {
             'webhook.test' => 'tested',
             'check.completed' => $this->check((array) ($event['data'] ?? [])),
+            'links.clicks' => $this->linkClicks((array) ($event['data'] ?? [])),
             default => 'ignored',
         };
     }
@@ -56,5 +59,27 @@ class WebhookProcessor
         }
 
         return $check->applyApiCheck($data) ? 'updated' : 'unchanged';
+    }
+
+    /**
+     * Click statistics of the app's short links: {"frequency", "from", "to", "part", "parts", "links": [link…]},
+     * each link as the API shows it, with its totals since it was made. Kept in the links table when it is on
+     * (LinkStore), and announced with LinkClicksReported either way.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function linkClicks(array $data): string
+    {
+        $links = array_values(array_filter((array) ($data['links'] ?? []), 'is_array'));
+        $stored = app(LinkStore::class)->applyReport(['links' => $links] + $data);
+
+        event(new LinkClicksReported(
+            $links,
+            isset($data['from']) ? (string) $data['from'] : null,
+            isset($data['to']) ? (string) $data['to'] : null,
+            (string) ($data['frequency'] ?? 'daily'),
+        ));
+
+        return count($links).' links, '.$stored.' stored';
     }
 }

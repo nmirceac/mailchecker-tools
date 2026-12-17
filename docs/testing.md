@@ -141,6 +141,9 @@ $fake->assertIconUploaded('our-logo');
   the same icon and options are drawn.
 * `uploadIcon()` checks the slug and that the text is an SVG (422 otherwise); `deleteIcon()` of an unknown slug
   throws a 404.
+* With [the icons table](icons.md#a-table-of-your-icons) on, the fake fills it like the real client: migrate it
+  in your tests and assert on `GeneratedIcon` rows. `assertIconRendered()` counts every call your code made,
+  answered from the table or not.
 
 ## Short links
 
@@ -172,6 +175,10 @@ $fake->assertNothingShortened();
   it) and `disabled` after `updateLink($code, ['disabled' => true])`.
 * `links()` filters and pages like the Mail Checker; `link()`, `updateLink()` and `deleteLink()` of an unknown
   code throw a 404. The links are in `$fake->links`, by code.
+* With [the links table](links.md#a-table-of-your-links) on, the fake fills and reads it like the real client:
+  assert on `ShortLink` rows. `assertShortened()` counts every call your code made, answered from the table or
+  not. To test what you do with click statistics, post a signed `links.clicks` event as under
+  [Webhooks](#webhooks) below, or fire `LinkClicksReported` yourself.
 
 ## Webhooks
 

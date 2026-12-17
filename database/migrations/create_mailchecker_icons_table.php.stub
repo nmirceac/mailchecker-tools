@@ -1,0 +1,36 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * The icons this app has asked the Mail Checker for (MAILCHECKER_ICONS_STORE=true): an icon and its parameters
+ * are asked for once, and found here from then on. `uses` counts how often the app took the URL.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::connection(config('mailchecker.icons.connection'))->create(config('mailchecker.icons.table', 'mailchecker_icons'), function (Blueprint $table) {
+            $table->id();
+            $table->char('request_key', 40)->unique();            // the icon and its parameters, as asked for
+            $table->string('icon', 100)->index();                 // the slug
+            $table->text('params')->nullable();                   // the parameters (JSON)
+            $table->string('url', 500);
+            $table->string('format', 8);
+            $table->unsignedInteger('width');
+            $table->unsignedInteger('height');
+            $table->unsignedInteger('bytes')->nullable();
+            $table->char('hash', 32)->index();                    // the platform's id of the file
+            $table->unsignedBigInteger('uses')->default(0);
+            $table->dateTime('last_used_at')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::connection(config('mailchecker.icons.connection'))->dropIfExists(config('mailchecker.icons.table', 'mailchecker_icons'));
+    }
+};

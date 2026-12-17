@@ -57,8 +57,11 @@ abstract class TestCase extends BaseTestCase
 
     protected function defineDatabaseMigrations(): void
     {
-        Schema::dropIfExists('mailchecker_checks');
-        (include __DIR__.'/../database/migrations/create_mailchecker_checks_table.php.stub')->up();
+        // The optional tables are there too; the stores themselves are off unless a test switches them on.
+        foreach (['checks', 'icons', 'links'] as $table) {
+            Schema::dropIfExists("mailchecker_{$table}");
+            (include __DIR__."/../database/migrations/create_mailchecker_{$table}_table.php.stub")->up();
+        }
     }
 
     /** @param  array<string, mixed>  $event */

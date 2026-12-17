@@ -64,6 +64,7 @@ $link = Mailcheck::shorten('https://example.com/offer?id=1', 'sms-42', '2027-01-
   "created_at": "2026-12-17T10:00:00Z",
   "clicks": 0,
   "human_clicks": 0,
+  "qr_clicks": 0,
   "last_clicked_at": null,
   "qr": {
     "svg": "https://rw2.ro/qr/Bc7dFgH.svg",
@@ -75,14 +76,16 @@ $link = Mailcheck::shorten('https://example.com/offer?id=1', 'sms-42', '2027-01-
 
 * `code` is what the other calls take (`link()`, `updateLink()`, `deleteLink()`): store it, or the reference.
 * `state` is `active`, `expired` (its end date has passed) or `disabled` (switched off with `updateLink()`).
-* `clicks` counts every request for the short URL; `human_clicks` leaves out programs (see [Clicks](#clicks)).
+* `clicks` counts every request for the short URL; `human_clicks` leaves out programs (see [Clicks](#clicks));
+  `qr_clicks` are the people among them who came through the link's QR code.
 * `existing` is true when your application already had this link (see below).
 
 ## The same link again
 
 **The same URL and reference always give the same link.** Asking again doesn't make a second one: you get the
 link you had, with `existing` true and its clicks so far. So there is nothing to store before you send, a retry
-is safe, and the package keeps nothing in your cache.
+is safe, and the package keeps nothing in your cache (it can keep the links in [a table of your
+own](#a-table-of-your-links), which then answers without a call).
 
 * The reference is part of what makes a link the same: the same URL with another reference (or with none) is
   another link, with its own clicks. Use it to tell apart where a link was used.
@@ -170,7 +173,8 @@ $link['clicks'];                     // 4: all time
 $link['stats']['clicks'];            // 4: in the period
 $link['stats']['human_clicks'];      // 3: without programs
 $link['stats']['unique_visitors'];   // 2
-$link['stats']['days'];              // [['day' => '2026-12-17', 'clicks' => 4, 'human_clicks' => 3], …]: one per day
+$link['stats']['qr_clicks'];         // 1: the people among them who scanned the QR code
+$link['stats']['days'];              // [['day' => '2026-12-17', 'clicks' => 4, 'human_clicks' => 3, 'qr_clicks' => 1], …]: one per day
 $link['stats']['countries'];         // [['country' => 'ZA', 'name' => 'South Africa', 'clicks' => 2, 'human_clicks' => 2], …]
 $link['stats']['referrers'];         // [['name' => 'news.example.org', 'clicks' => 1], …]
 $link['stats']['devices'];           // [['name' => 'Mobile', 'clicks' => 3], …]
@@ -186,10 +190,81 @@ $link['stats']['sources'];           // [['name' => 'Link', 'clicks' => 3], ['na
 * `stats.period_days` is the period asked for, and `days` has a row for each of its days, also those without
   clicks.
 * A click whose country isn't known is counted under `country` null.
-* How far back it goes: totals per day and per country are kept for good. Single clicks (what referrers,
+* How far back it goes: totals per day and per country, and the QR scans in them, are kept for good. Single clicks (what referrers,
   devices, systems, browsers, bots and sources are counted from) are kept for 360 days, and their IP addresses
   for 90, so `unique_visitors` reaches back 90 days at most.
 * A code that isn't one of your application's links throws a 404.
+
+## A table of your links
+
+The package can keep the links you make in a table of your own. A URL and reference shortened before are then
+answered from your database without a call, and each row carries the link's clicks, kept up to date by the
+Mail Checker.
+
+```bash
+php artisan vendor:publish --tag=mailchecker-tools-migrations   # also the checks and icons tables: delete what you don't want
+php artisan migrate
+```
+
+```dotenv
+MAILCHECKER_LINKS_STORE=true
+```
+
+```bash
+php artisan mailchecker:setup --link-stats=daily   # or hourly: the Mail Checker sends the clicks to your webhook
+php artisan mailchecker:sync-links                 # once: the links you made before the table
+```
+
+```php
+use MailcheckerTools\Models\ShortLink;
+
+ShortLink::query()->where('reference', 'sms-42')->first()?->human_clicks;
+ShortLink::query()->orderByDesc('human_clicks')->limit(10)->get(['short_url', 'url', 'reference', 'human_clicks', 'qr_clicks']);
+ShortLink::query()->where('last_clicked_at', '>=', now()->subDay())->count();
+```
+
+| Column | |
+|---|---|
+| `code`, `short_url`, `url`, `reference` | the link (`code` is case-sensitive, also in MySQL) |
+| `state`, `expires_at`, `deleted_at` | `active`, `expired`, `disabled` or `deleted` |
+| `clicks`, `human_clicks`, `qr_clicks`, `last_clicked_at` | the totals since the link was made, as of `stats_at` |
+| `made_at` | when the Mail Checker made it |
+| `is_unique` | made with `unique: true` |
+
+**What is answered from the table.** `shortUrl()`, `shorten()` and `shortenMany()` make no call when the table
+has a link for the URL and reference that still redirects, and you ask for no later end than it has. The
+answer has the same keys as the API's, with `existing` true and the clicks as of `stats_at`. The Mail Checker
+is still asked when:
+
+* the link is new to the table, or it is disabled, expired or deleted;
+* you ask for a later end date than the link has, or for none where it has one (that is how a link's life is
+  made longer);
+* the call says `unique: true`. A unique link is kept in the table but never answers another request.
+
+`shortenMany()` sends only the URLs the table can't answer, and returns all of them in the order given.
+
+**How the rows stay up to date.**
+
+* Every link the API answers with is written: `shorten()`, `shortenMany()`, `link()`, `links()`,
+  `updateLink()`. `deleteLink()` marks the row deleted.
+* **Clicks arrive by webhook.** With `--link-stats=daily` (just after midnight in South Africa) or `hourly`,
+  the Mail Checker sends a [`links.clicks` event](webhooks.md#click-statistics-of-short-links) with the links
+  clicked since the last one and their totals; the receiver updates their rows. A report older than what a
+  row already has changes nothing.
+* **`mailchecker:sync-links`** copies every link of the application with its state and clicks. Run it once
+  after switching the table on, and schedule it daily as a safety net: a link disabled or deleted on the Mail
+  Checker's side (in the portal, by another app with the same token) is otherwise only noticed when it is next
+  clicked or read.
+
+  ```php
+  Schedule::command('mailchecker:sync-links')->dailyAt('03:30');
+  ```
+
+* Between a change on the Mail Checker's side and the next report or sync, the table can still answer with a
+  link that no longer redirects. If that matters for a link, read it with `Mailcheck::link($code)` first.
+* If the table can't be read or written (not migrated yet), the Mail Checker is asked as if it were off, and
+  a warning is logged. `MAILCHECKER_LINKS_TABLE` and `MAILCHECKER_LINKS_CONNECTION` name the table and its
+  connection (set them before migrating).
 
 ## Finding links
 

@@ -114,5 +114,26 @@ return [
         // Keep URLs in your default cache store (0 = off): the same icon and parameters always give the same
         // URL, so an icon is asked for once. An own icon replaced under the same slug gets a new URL only after this.
         'cache_minutes' => (int) env('MAILCHECKER_ICONS_CACHE_MINUTES', 43200),
+
+        // Keep the icons in a table of your own instead (publish the migrations, migrate, then switch this on):
+        // an icon and its parameters are asked for once and found there for good, and `uses` counts how often
+        // your app took each URL. The cache above is not used while this is on.
+        'store' => (bool) env('MAILCHECKER_ICONS_STORE', false),
+        'connection' => env('MAILCHECKER_ICONS_CONNECTION'),
+        'table' => env('MAILCHECKER_ICONS_TABLE', 'mailchecker_icons'),
+        // Count the uses (written once per icon when a request, queued job or command ends).
+        'count_uses' => (bool) env('MAILCHECKER_ICONS_COUNT_USES', true),
+    ],
+
+    /*
+     * Mailcheck::shortUrl() and shorten(): short links on the platform's links host.
+     */
+    'links' => [
+        // Keep the links in a table of your own (publish the migrations, migrate, then switch this on): a URL
+        // and reference shortened before are answered from it without a call, and the clicks follow the
+        // platform's links.clicks webhook events (`mailchecker:setup --link-stats=daily`) and mailchecker:sync-links.
+        'store' => (bool) env('MAILCHECKER_LINKS_STORE', false),
+        'connection' => env('MAILCHECKER_LINKS_CONNECTION'),
+        'table' => env('MAILCHECKER_LINKS_TABLE', 'mailchecker_links'),
     ],
 ];

@@ -11,6 +11,7 @@ class SetupCommand extends Command
     protected $signature = 'mailchecker:setup
         {--url= : Webhook URL to register (defaults to this app\'s webhook route)}
         {--write-env : Write MAILCHECKER_WEBHOOK_SECRET into .env}
+        {--link-stats= : Click statistics of your short links over the webhook: daily, hourly or off}
         {--skip-test : Do not send a test event}';
 
     protected $description = 'Check the API token (on every Mail Checker host), register the webhook URL and test it';
@@ -31,6 +32,14 @@ class SetupCommand extends Command
                 $this->components->info("Webhook URL set to {$url}");
             } else {
                 $this->components->info("Webhook URL already {$url}");
+            }
+
+            $linkStats = $this->option('link-stats');
+            if (is_string($linkStats) && $linkStats !== '' && $current['link_stats'] !== $linkStats) {
+                $current = $client->updateWebhook($url, false, $linkStats);
+                $this->components->info($linkStats === 'off' ? 'Click statistics of short links switched off' : "Click statistics of short links: {$linkStats} (links.clicks events)");
+            } elseif ($current['link_stats'] !== 'off') {
+                $this->components->info("Click statistics of short links: {$current['link_stats']}");
             }
 
             $secret = $current['secret'];

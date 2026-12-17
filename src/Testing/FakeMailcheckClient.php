@@ -8,6 +8,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use MailcheckerTools\Client\MailcheckApiException;
 use MailcheckerTools\Client\MailcheckClient;
+use MailcheckerTools\Storage\IconStore;
+use MailcheckerTools\Storage\LinkStore;
 use PHPUnit\Framework\Assert;
 use Throwable;
 
@@ -23,8 +25,8 @@ class FakeMailcheckClient extends MailcheckClient
     /** @var list<int> sizes of the batch calls */
     public array $batches = [];
 
-    /** @var array{url: string|null, secret: string, events: list<string>} */
-    public array $webhookSettings = ['url' => null, 'secret' => 'whsec_fake', 'events' => ['check.completed', 'webhook.test']];
+    /** @var array{url: string|null, secret: string, events: list<string>, link_stats: string} */
+    public array $webhookSettings = ['url' => null, 'secret' => 'whsec_fake', 'events' => ['check.completed', 'links.clicks', 'webhook.test'], 'link_stats' => 'off'];
 
     /** @var array<string, array<string, mixed>|Throwable> GeoIP answers by address ('*' for the rest) */
     public array $geoipAnswers = [];
@@ -155,9 +157,13 @@ class FakeMailcheckClient extends MailcheckClient
         return $this->webhookSettings;
     }
 
-    public function updateWebhook(?string $url, bool $rotateSecret = false): array
+    public function updateWebhook(?string $url, bool $rotateSecret = false, ?string $linkStats = null): array
     {
+        if ($linkStats !== null && ! in_array($linkStats, ['off', 'daily', 'hourly'], true)) {
+            throw new MailcheckApiException('The selected link stats is invalid.', 422, ['link_stats' => ['The selected link stats is invalid.']]);
+        }
         $this->webhookSettings['url'] = $url;
+        $this->webhookSettings['link_stats'] = $linkStats ?? $this->webhookSettings['link_stats'];
         if ($rotateSecret) {
             $this->webhookSettings['secret'] = 'whsec_'.Str::random(40);
         }
@@ -558,12 +564,24 @@ class FakeMailcheckClient extends MailcheckClient
     /**
      * A URL on https://icons.example.test made from the icon and its parameters (the same ones, the same URL),
      * for the icons the fake knows (ICON_LIBRARY), uploaded ones and those given to withIcons(); other slugs: 422.
+     * With the app's icons table on (mailchecker.icons.store), an icon asked for before comes from the table, as
+     * with the real client; every call counts for assertIconRendered() either way.
      */
     public function icon(string $icon, array $options = []): array
     {
         $icon = trim($icon);
         $this->iconRenders[] = ['icon' => $icon, 'options' => $options];
+        $store = app(IconStore::class);
 
+        return $store->enabled() ? $store->remember($icon, $options, fn () => $this->fakeIcon($icon, $options)) : $this->fakeIcon($icon, $options);
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     * @return array{url: string, format: string, width: int, height: int, bytes: int|null, hash: string, cached: bool}
+     */
+    private function fakeIcon(string $icon, array $options): array
+    {
         $answer = $this->iconAnswers[$icon] ?? $this->iconAnswers['*'] ?? [];
         if ($answer instanceof Throwable) {
             throw $answer;
@@ -622,6 +640,7 @@ class FakeMailcheckClient extends MailcheckClient
         }
         $created = ! isset($this->ownIcons[$slug]);
         $this->ownIcons[$slug] = ['svg' => $svg, 'options' => $options];
+        app(IconStore::class)->forget($slug);
         $data = array_values(array_filter($this->icons(['own' => true])['data'], fn (array $icon) => $icon['slug'] === $slug))[0] ?? [];
 
         return ['data' => $data, 'created' => $created, 'warnings' => str_contains($svg, '<script') ? ['script'] : []];
@@ -633,6 +652,7 @@ class FakeMailcheckClient extends MailcheckClient
             throw new MailcheckApiException('The application has no icon with this slug.', 404);
         }
         unset($this->ownIcons[$slug]);
+        app(IconStore::class)->forget($slug);
     }
 
     /** Assert an icon was drawn ($times times), by slug, or that a request matches the callback (slug, options). */
@@ -695,7 +715,15 @@ class FakeMailcheckClient extends MailcheckClient
             throw new MailcheckApiException(array_values($errors)[0][0], 422, $errors);
         }
 
-        return $this->makeLink($request, $answer);
+        // With the app's links table on (mailchecker.links.store): answered from it when it can be, as with the real client.
+        $store = app(LinkStore::class);
+        if (($stored = $store->find($item)) !== null) {
+            return $stored;
+        }
+        $link = $this->makeLink($request, $answer);
+        $store->remember($link, $item);
+
+        return $link;
     }
 
     public function shortenMany(array $items): array
@@ -719,7 +747,10 @@ class FakeMailcheckClient extends MailcheckClient
             throw new MailcheckApiException(array_values($errors)[0][0], 422, $errors);
         }
 
-        return array_map(fn (array $item) => $this->makeLink(self::linkRequest($item), (array) ($this->linkAnswers[$item['url']] ?? $this->linkAnswers['*'] ?? [])), $items);
+        return $this->throughLinkStore($items, fn (array $asked) => array_map(
+            fn (array $item) => $this->makeLink(self::linkRequest($item), (array) ($this->linkAnswers[$item['url']] ?? $this->linkAnswers['*'] ?? [])),
+            $asked,
+        ));
     }
 
     public function links(array $filters = []): array
@@ -734,7 +765,10 @@ class FakeMailcheckClient extends MailcheckClient
         $page = max(1, (int) ($filters['page'] ?? 1));
         $perPage = max(1, (int) ($filters['per_page'] ?? 100));
 
-        return ['data' => array_slice($links, ($page - 1) * $perPage, $perPage), 'total' => count($links), 'page' => $page, 'per_page' => $perPage];
+        $shown = array_slice($links, ($page - 1) * $perPage, $perPage);
+        array_map(fn (array $link) => app(LinkStore::class)->remember($link), $shown);
+
+        return ['data' => $shown, 'total' => count($links), 'page' => $page, 'per_page' => $perPage];
     }
 
     /**
@@ -754,11 +788,12 @@ class FakeMailcheckClient extends MailcheckClient
         $today = now()->utc()->startOfDay();
         $rows = [];
         for ($ago = $days - 1; $ago >= 0; $ago--) {
-            $rows[] = ['day' => $today->copy()->subDays($ago)->toDateString(), 'clicks' => 0, 'human_clicks' => 0];
+            $rows[] = ['day' => $today->copy()->subDays($ago)->toDateString(), 'clicks' => 0, 'human_clicks' => 0, 'qr_clicks' => 0];
         }
+        app(LinkStore::class)->remember($this->linkResource($code));
 
         return $this->linkResource($code) + ['stats' => array_merge([
-            'period_days' => $days, 'clicks' => 0, 'human_clicks' => 0, 'unique_visitors' => 0, 'days' => $rows,
+            'period_days' => $days, 'clicks' => 0, 'human_clicks' => 0, 'qr_clicks' => 0, 'unique_visitors' => 0, 'days' => $rows,
             'countries' => [], 'referrers' => [], 'devices' => [], 'systems' => [], 'browsers' => [], 'bots' => [], 'sources' => [],
         ], (array) ($this->links[$code]['stats'] ?? []))];
     }
@@ -793,6 +828,7 @@ class FakeMailcheckClient extends MailcheckClient
         if (array_key_exists('disabled', $changes)) {
             $this->links[$code]['state'] = $disabled ? 'disabled' : 'active';
         }
+        app(LinkStore::class)->remember($this->linkResource($code));
 
         return $this->linkResource($code);
     }
@@ -804,6 +840,7 @@ class FakeMailcheckClient extends MailcheckClient
             throw new MailcheckApiException('The application has no link with this code.', 404);
         }
         unset($this->links[$code], $this->uniqueLinks[$code]);
+        app(LinkStore::class)->forget($code);
     }
 
     /** Assert a URL was shortened ($times times), or that a request matches the callback (url, reference, the request). */
@@ -918,6 +955,7 @@ class FakeMailcheckClient extends MailcheckClient
             'created_at' => now()->utc()->toIso8601ZuluString(),
             'clicks' => 0,
             'human_clicks' => 0,
+            'qr_clicks' => 0,
             'last_clicked_at' => null,
             'qr' => ['svg' => self::SHORT_URL."/qr/{$code}.svg", 'png' => self::SHORT_URL."/qr/{$code}-300.png"],
         ], $answer);

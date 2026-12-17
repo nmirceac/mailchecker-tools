@@ -218,7 +218,10 @@ it for good. Each image below is served by `icons.weanswer.it` and was made by t
   `quality`.
 * From the command line: `php artisan mailchecker:icon facebook --shape=circle --shape-color=1877f2 --size=48`.
 
-More: [the gallery, every parameter, finding icons, your own icons](docs/icons.md).
+With `MAILCHECKER_ICONS_STORE=true` the icons you asked for are kept in a table of your own: found there
+without a call, with a count of how often each is used.
+
+More: [the gallery, every parameter, finding icons, your own icons, the table](docs/icons.md).
 
 ## Short links
 
@@ -232,12 +235,17 @@ $link['qr']['svg'];                             // "https://rw2.ro/qr/Bc7dFgH.sv
 
 $stats = Mailcheck::link($link['code'])['stats'];   // the last 30 days
 $stats['human_clicks'];                             // clicks by people (link previews, mail scanners and crawlers left out)
+$stats['qr_clicks'];                                // the people among them who scanned the QR code
 $stats['days']; $stats['countries']; $stats['devices'];
 ```
 
 The short URL redirects to yours and counts each click. The same URL and reference always give the same link,
 so asking again is safe; `unique: true` makes a new one every time. `Mailcheck::shortenMany()` makes up to 100
 per call, `links()` lists them, `updateLink()` and `deleteLink()` change and remove them.
+
+With `MAILCHECKER_LINKS_STORE=true` the links are kept in a table of your own: a URL shortened before is
+answered from it without a call, and `php artisan mailchecker:setup --link-stats=daily` (or `hourly`) has the
+Mail Checker send each link's clicks to your webhook, which keeps the rows up to date.
 From the command line: `php artisan mailchecker:shorten "https://example.com/offer?id=1" [--reference=sms-42]`.
 
 More: [references and unique links, QR codes, every statistic, changing and deleting](docs/links.md).

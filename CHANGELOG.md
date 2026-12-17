@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.10 (unreleased), pre-release
+
+Two optional tables in your app, and click statistics over the webhook. Nothing changes until you switch them on.
+
+- **A table of your icons** (`MAILCHECKER_ICONS_STORE=true`, model `MailcheckerTools\Models\GeneratedIcon`, table `mailchecker_icons`): `Mailcheck::icon()` and `iconUrl()` ask the Mail Checker for an icon and its parameters once and find it in the table for good, instead of in the cache for 30 days. `uses` and `last_used_at` count how often your app took each URL, written once per icon when a request, queued job or command ends (`MAILCHECKER_ICONS_COUNT_USES`). `uploadIcon()` and `deleteIcon()` remove that icon's rows.
+- **A table of your short links** (`MAILCHECKER_LINKS_STORE=true`, model `MailcheckerTools\Models\ShortLink`, table `mailchecker_links`): every link the API answers with is kept, with its clicks. `shortUrl()`, `shorten()` and `shortenMany()` answer from the table, without a call, for a URL and reference shortened before whose link still redirects, unless you ask for a later end date or for `unique`. `shortenMany()` sends only what the table can't answer.
+- **Click statistics over the webhook**: the new `links.clicks` event holds the links clicked since the last one with their totals (`clicks`, `human_clicks`, `qr_clicks`, `last_clicked_at`, `state`), daily or hourly. Switch it on with `mailchecker:setup --link-stats=daily|hourly|off` or `Mailcheck::updateWebhook($url, linkStats: 'daily')`; `Mailcheck::webhook()['link_stats']` shows the setting. The receiver updates the links table and fires `MailcheckerTools\Events\LinkClicksReported` (also without the table). Earlier versions answer this event with "ignored": update before switching it on.
+- `mailchecker:sync-links [--state=]` copies the application's links, with their state and clicks, into the links table: for links made before the table, and as a daily safety net.
+- `php artisan vendor:publish --tag=mailchecker-tools-migrations` now also publishes the two new migrations (delete the ones you don't want before migrating). Link codes are case-sensitive in the table, also on MySQL.
+- `qr_clicks` (people's openings through a link's QR code) is in every link and in `stats`: the API has returned it since 2026-12-17; now the docs and `Mailcheck::fake()` have it too.
+- `Mailcheck::fake()` fills and reads both tables like the real client; `assertIconRendered()` and `assertShortened()` count every call your code made, answered from a table or not.
+- Docs: "A table of your icons" in `docs/icons.md`, "A table of your links" in `docs/links.md`, "Click statistics of short links" in `docs/webhooks.md`, the new settings and command in `docs/configuration.md`.
+
 ## 0.0.9 (2026-12-17), pre-release
 
 The first tagged release since 0.0.6: it includes 0.0.7 (phone numbers) and 0.0.8 (icons) below, which have no tags of their own.

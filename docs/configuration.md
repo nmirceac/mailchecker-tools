@@ -166,6 +166,13 @@ the config: `php artisan vendor:publish --tag=mailchecker-tools-config`.
 | `MAILCHECKER_FOREX_TIMEOUT` | 10 | seconds |
 | `MAILCHECKER_FOREX_CACHE_MINUTES` | 60 | how long rates are kept in your cache; 0 = off |
 | `MAILCHECKER_ICONS_CACHE_MINUTES` | 43200 | how long icon URLs are kept in your cache (30 days); 0 = off |
+| `MAILCHECKER_ICONS_STORE` | `false` | keep icons in [a table of your own](icons.md#a-table-of-your-icons) instead of the cache |
+| `MAILCHECKER_ICONS_COUNT_USES` | `true` | count how often each stored icon is used |
+| `MAILCHECKER_ICONS_TABLE` | `mailchecker_icons` | its table (set before migrating) |
+| `MAILCHECKER_ICONS_CONNECTION` | your default | its database connection |
+| `MAILCHECKER_LINKS_STORE` | `false` | keep short links in [a table of your own](links.md#a-table-of-your-links) |
+| `MAILCHECKER_LINKS_TABLE` | `mailchecker_links` | its table (set before migrating) |
+| `MAILCHECKER_LINKS_CONNECTION` | your default | its database connection |
 
 The caches use your app's default cache store, under keys starting with `mailchecker-tools:`.
 
@@ -173,7 +180,7 @@ The caches use your app's default cache store, under keys starting with `mailche
 
 | Command | |
 |---|---|
-| `mailchecker:setup [--url=] [--write-env] [--skip-test]` | check the token, register and test the webhook |
+| `mailchecker:setup [--url=] [--write-env] [--skip-test] [--link-stats=daily\|hourly\|off]` | check the token, register and test the webhook, switch [click statistics](webhooks.md#click-statistics-of-short-links) on or off |
 | `mailchecker:check {email} [--async] [--force]` | [check an address](checks.md#commands) and store it |
 | `mailchecker:sync [--days=3] [--limit=500]` | [re-submit stuck checks, refresh unfinished ones](checks.md#commands) |
 | `mailchecker:geoip {ip}` | [look up an address](geoip.md#command-line) |
@@ -181,3 +188,4 @@ The caches use your app's default cache store, under keys starting with `mailche
 | `mailchecker:forex {from} {to} [amount] [--date=]` | [show a rate or convert](exchange-rates.md#command-line) |
 | `mailchecker:icon {icon} [--shape=] [--size=] …` | [draw an icon](icons.md#command-line) |
 | `mailchecker:shorten {url} [--reference=] [--expires=] [--unique]` | [make a short link](links.md#command-line) |
+| `mailchecker:sync-links [--state=]` | [copy the application's links and clicks into your links table](links.md#a-table-of-your-links) |

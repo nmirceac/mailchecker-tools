@@ -198,7 +198,50 @@ $icon['cached'];   // true: the Mail Checker had made it before (the same URL)
 * The files are public (no token) and either Mail Checker worker serves them.
 * URLs are also kept in your default cache for 30 days (`MAILCHECKER_ICONS_CACHE_MINUTES`, 0 = off), so an icon
   is asked for once; the order of the options doesn't matter. Storing the URL yourself (a column, a config
-  value, the email template) is fine too.
+  value, the email template) is fine too, and the package can do it for you: see the next section.
+
+## A table of your icons
+
+Instead of the cache, the package can keep the icons you asked for in a table of your own. An icon and its
+parameters are then asked of the Mail Checker once and found in your database for good, and the table shows
+which icons your app uses and how often.
+
+```bash
+php artisan vendor:publish --tag=mailchecker-tools-migrations   # also the checks and links tables: delete what you don't want
+php artisan migrate
+```
+
+```dotenv
+MAILCHECKER_ICONS_STORE=true
+```
+
+Nothing else changes: `Mailcheck::iconUrl()` and `icon()` look in the table first.
+
+```php
+use MailcheckerTools\Models\GeneratedIcon;
+
+GeneratedIcon::query()->orderByDesc('uses')->limit(10)->get(['icon', 'params', 'url', 'uses', 'last_used_at']);   // the icons used most
+GeneratedIcon::query()->where('icon', 'facebook')->get();                                                         // every variant of one icon
+GeneratedIcon::query()->where('last_used_at', '<', now()->subYear())->count();                                    // no longer used
+```
+
+| Column | |
+|---|---|
+| `icon`, `params` | the slug and the parameters as you asked for them (JSON) |
+| `url`, `format`, `width`, `height`, `bytes`, `hash` | the answer |
+| `uses`, `last_used_at` | how often your app took this URL, and when last |
+| `request_key` | the icon and its parameters as one key (the order of the parameters doesn't matter) |
+
+* **Uses are counted without a write per call.** They are added up while a request, a queued job or a command
+  runs and written when it ends: one `UPDATE` per icon, however many recipients a mail had.
+  `MAILCHECKER_ICONS_COUNT_USES=false` switches the counting off.
+* A row is per icon **and parameters as written**: `'#1877F2'` and `'#1877f2'` are two rows with the same URL.
+* `uploadIcon()` and `deleteIcon()` remove that icon's rows, since a new drawing has new URLs. A drawing
+  replaced by someone else (another app with the same token, the portal) is not noticed: delete its rows.
+* The cache is not used while the table is on. If the table can't be read or written (not migrated yet), the
+  Mail Checker is asked as if it were off, and a warning is logged.
+* `MAILCHECKER_ICONS_TABLE` and `MAILCHECKER_ICONS_CONNECTION` name the table and its connection (set them
+  before migrating).
 
 ## Finding icons
 
@@ -274,8 +317,8 @@ Mailcheck::deleteIcon('our-logo');   // its URLs keep working
 | 503 | no worker can draw icons right now; `isRetryable()` is true |
 
 All throw `MailcheckerTools\Client\MailcheckApiException` (`status`, `errors`). Calls count towards the
-application's per-minute limit; a URL answered from your cache makes no call, and fetching the image files
-is not limited.
+application's per-minute limit; a URL answered from your cache or your icons table makes no call, and fetching
+the image files is not limited.
 
 ## Command line
 

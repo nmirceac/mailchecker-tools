@@ -11,6 +11,8 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use MailcheckerTools\Storage\IconStore;
+use MailcheckerTools\Storage\LinkStore;
 use Throwable;
 
 /**
@@ -45,7 +47,8 @@ use Throwable;
  * Short links (shorten(), shortenMany(), links(), link(), updateLink()) carry the platform's link:
  *   code (7 characters, case-sensitive), short_url (https://rw2.ro/<code>), url (where it goes), reference,
  *   state (active|expired|disabled), expires_at, created_at, clicks, human_clicks (without programs: link
- *   previews of chat apps, mail scanners, crawlers, prefetch), last_clicked_at,
+ *   previews of chat apps, mail scanners, crawlers, prefetch), qr_clicks (the people among them who came through
+ *   the QR code), last_clicked_at,
  *   qr {svg, png} (the URLs of a QR code of the link, served while it is active: an SVG, and a PNG 300 px wide,
  *   600 or 1200 by replacing the number in the URL; opening the URL in the code is counted as a QR scan)
  */
@@ -202,16 +205,26 @@ class MailcheckClient
         return $this->paginated('checks', $filters);
     }
 
-    /** @return array{url: string|null, secret: string, events: list<string>} */
+    /**
+     * The webhook settings; `link_stats` is how often links.clicks events are sent (off, daily or hourly).
+     *
+     * @return array{url: string|null, secret: string, events: list<string>, link_stats: string}
+     */
     public function webhook(): array
     {
         return $this->webhookSettings((array) $this->request('get', 'webhook')->json('data'));
     }
 
-    /** @return array{url: string|null, secret: string, events: list<string>} */
-    public function updateWebhook(?string $url, bool $rotateSecret = false): array
+    /**
+     * @param  string|null  $linkStats  click statistics of the short links as links.clicks events: "off", "daily"
+     *                                  or "hourly"; null leaves the setting as it is
+     * @return array{url: string|null, secret: string, events: list<string>, link_stats: string}
+     */
+    public function updateWebhook(?string $url, bool $rotateSecret = false, ?string $linkStats = null): array
     {
-        return $this->webhookSettings((array) $this->request('put', 'webhook', ['url' => $url, 'rotate_secret' => $rotateSecret])->json('data'));
+        $body = ['url' => $url, 'rotate_secret' => $rotateSecret] + ($linkStats === null ? [] : ['link_stats' => $linkStats]);
+
+        return $this->webhookSettings((array) $this->request('put', 'webhook', $body)->json('data'));
     }
 
     /** @return array{ok: bool, status: int|null, error: string|null} */
@@ -357,7 +370,7 @@ class MailcheckClient
 
     /**
      * @param  array<array-key, mixed>  $data
-     * @return array{url: string|null, secret: string, events: list<string>}
+     * @return array{url: string|null, secret: string, events: list<string>, link_stats: string}
      */
     protected function webhookSettings(array $data): array
     {
@@ -365,6 +378,7 @@ class MailcheckClient
             'url' => isset($data['url']) ? (string) $data['url'] : null,
             'secret' => (string) ($data['secret'] ?? ''),
             'events' => array_values(array_map('strval', (array) ($data['events'] ?? []))),
+            'link_stats' => (string) ($data['link_stats'] ?? 'off'),
         ];
     }
 
@@ -396,9 +410,24 @@ class MailcheckClient
      */
     public function icon(string $icon, array $options = []): array
     {
+        $store = app(IconStore::class);
+
+        // With the app's own icons table, an icon is asked for once and kept for good; the cache isn't used.
+        return $store->enabled() ? $store->remember($icon, $options, fn () => $this->renderIcon($icon, $options, cache: false)) : $this->renderIcon($icon, $options);
+    }
+
+    /**
+     * Ask the platform for an icon, or (unless $cache is false) the app's cache.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array{url: string, format: string, width: int, height: int, bytes: int|null, hash: string, cached: bool}
+     */
+    protected function renderIcon(string $icon, array $options, bool $cache = true): array
+    {
         $body = ['icon' => trim($icon)] + $options;
         $key = 'mailchecker-tools:icon:'.sha1((string) json_encode(self::sortedKeys($body)));
-        if ($this->iconCacheMinutes > 0 && is_array($cached = Cache::get($key))) {
+        $cache = $cache && $this->iconCacheMinutes > 0;
+        if ($cache && is_array($cached = Cache::get($key))) {
             /** @var array{url: string, format: string, width: int, height: int, bytes: int|null, hash: string, cached: bool} $cached */
             return $cached;
         }
@@ -415,7 +444,7 @@ class MailcheckClient
             'cached' => (bool) $response->json('meta.cached', false),
         ];
 
-        if ($this->iconCacheMinutes > 0 && $result['url'] !== '') {
+        if ($cache && $result['url'] !== '') {
             Cache::put($key, $result, now()->addMinutes($this->iconCacheMinutes));
         }
 
@@ -456,6 +485,7 @@ class MailcheckClient
     public function uploadIcon(string $slug, string $svg, array $options = []): array
     {
         $response = $this->request('post', 'icons', ['slug' => $slug, 'svg' => $svg] + $options);
+        app(IconStore::class)->forget($slug); // a new drawing has new URLs
 
         return [
             'data' => (array) $response->json('data'),
@@ -472,12 +502,13 @@ class MailcheckClient
     public function deleteIcon(string $slug): void
     {
         $this->request('delete', 'icons/'.rawurlencode($slug));
+        app(IconStore::class)->forget($slug);
     }
 
     /**
      * A short URL for $url (token ability links:create), e.g. https://rw2.ro/Bc7dFgH: it redirects to $url and
-     * counts each click. The same URL and reference always give the same link, so asking again is safe and
-     * nothing is kept in your cache; `unique` makes a new link every time (one per recipient, say), also when
+     * counts each click. The same URL and reference always give the same link, so asking again is safe; with
+     * the app's links table on (mailchecker.links.store) it is answered from there. `unique` makes a new link every time (one per recipient, say), also when
      * the call is retried on another worker after a timeout.
      *
      * @param  string|null  $reference  your own id for the link (at most 100 characters), e.g. "sms-42"
@@ -503,9 +534,17 @@ class MailcheckClient
      */
     public function shorten(string $url, ?string $reference = null, DateTimeInterface|string|null $expiresAt = null, bool $unique = false): array
     {
-        $response = $this->request('post', 'links', self::linkBody($url, $reference, $expiresAt, $unique));
+        $body = self::linkBody($url, $reference, $expiresAt, $unique);
+        $store = app(LinkStore::class);
+        if (($stored = $store->find($body)) !== null) {
+            return $stored;
+        }
 
-        return (array) $response->json('data') + ['existing' => (bool) $response->json('meta.existing', $response->status() === 200)];
+        $response = $this->request('post', 'links', $body);
+        $link = (array) $response->json('data');
+        $store->remember($link, $body);
+
+        return $link + ['existing' => (bool) $response->json('meta.existing', $response->status() === 200)];
     }
 
     /**
@@ -521,19 +560,52 @@ class MailcheckClient
      */
     public function shortenMany(array $items): array
     {
-        $links = [];
-        foreach (array_chunk(self::linkBodies($items), self::LINKS_BATCH_MAX) as $chunkNo => $chunk) {
-            try {
-                $response = $this->request('post', 'links/batch', ['items' => $chunk]);
-            } catch (MailcheckApiException $e) {
-                throw $chunkNo === 0 ? $e : self::itemErrorsFrom($e, $chunkNo * self::LINKS_BATCH_MAX);
+        return $this->throughLinkStore(self::linkBodies($items), function (array $bodies, array $positions): array {
+            $links = [];
+            foreach (array_chunk($bodies, self::LINKS_BATCH_MAX) as $chunkNo => $chunk) {
+                try {
+                    $response = $this->request('post', 'links/batch', ['items' => $chunk]);
+                } catch (MailcheckApiException $e) {
+                    throw self::itemErrorsFrom($e, array_slice($positions, $chunkNo * self::LINKS_BATCH_MAX));
+                }
+                foreach ((array) $response->json('data') as $link) {
+                    $links[] = (array) $link;
+                }
             }
-            foreach ((array) $response->json('data') as $link) {
-                $links[] = (array) $link;
+
+            return $links;
+        });
+    }
+
+    /**
+     * The links for many requests, in their order: those the app's links table answers, and the rest from
+     * $make, which is given what is left to ask and each one's position in the whole list.
+     *
+     * @param  list<array<string, mixed>>  $bodies  as linkBodies() makes them
+     * @param  callable(list<array<string, mixed>>, list<int>): list<array<string, mixed>>  $make
+     * @return list<array<string, mixed>>
+     */
+    protected function throughLinkStore(array $bodies, callable $make): array
+    {
+        $store = app(LinkStore::class);
+        $links = [];
+        foreach ($bodies as $position => $body) {
+            if (($stored = $store->find($body)) !== null) {
+                $links[$position] = $stored;
             }
         }
 
-        return $links;
+        $asked = array_diff_key($bodies, $links);
+        if ($asked !== []) {
+            $positions = array_keys($asked);
+            foreach ($make(array_values($asked), $positions) as $n => $link) {
+                $store->remember($link, $bodies[$positions[$n]] ?? null);
+                $links[$positions[$n] ?? count($bodies) + $n] = $link;
+            }
+        }
+        ksort($links);
+
+        return array_values($links);
     }
 
     /**
@@ -545,6 +617,10 @@ class MailcheckClient
     public function links(array $filters = []): array
     {
         $response = $this->request('get', 'links', array_filter($filters, fn ($v) => $v !== null && $v !== ''));
+        $store = app(LinkStore::class);
+        foreach ((array) $response->json('data') as $link) {
+            $store->remember((array) $link);
+        }
 
         return [
             'data' => array_values((array) $response->json('data')),
@@ -556,7 +632,7 @@ class MailcheckClient
 
     /**
      * One link with its clicks over the last $days days (1 to 365; token ability links:read), in `stats`:
-     * period_days, clicks, human_clicks, unique_visitors, days (one row per day: day, clicks, human_clicks),
+     * period_days, clicks, human_clicks, qr_clicks, unique_visitors, days (one row per day: day, clicks, human_clicks, qr_clicks),
      * countries (country, name, clicks, human_clicks), and referrers, devices, systems, browsers, bots and
      * sources (name, clicks; a source is "Link" or "QR code").
      *
@@ -566,7 +642,10 @@ class MailcheckClient
      */
     public function link(string $code, int $days = 30): array
     {
-        return (array) $this->request('get', 'links/'.rawurlencode(trim($code)), ['days' => $days])->json('data');
+        $link = (array) $this->request('get', 'links/'.rawurlencode(trim($code)), ['days' => $days])->json('data');
+        app(LinkStore::class)->remember($link);
+
+        return $link;
     }
 
     /**
@@ -585,7 +664,10 @@ class MailcheckClient
             $changes['expires_at'] = self::linkDate($changes['expires_at']);
         }
 
-        return (array) $this->request('patch', 'links/'.rawurlencode(trim($code)), $changes)->json('data');
+        $link = (array) $this->request('patch', 'links/'.rawurlencode(trim($code)), $changes)->json('data');
+        app(LinkStore::class)->remember($link);
+
+        return $link;
     }
 
     /**
@@ -596,6 +678,7 @@ class MailcheckClient
     public function deleteLink(string $code): void
     {
         $this->request('delete', 'links/'.rawurlencode(trim($code)));
+        app(LinkStore::class)->forget($code);
     }
 
     /**
@@ -636,10 +719,14 @@ class MailcheckClient
         return blank($date) ? null : trim((string) $date);
     }
 
-    /** The same error, with "items.N" counted from the start of the list instead of the start of its chunk. */
-    protected static function itemErrorsFrom(MailcheckApiException $e, int $offset): MailcheckApiException
+    /**
+     * The same error, with "items.N" counted in the list the caller gave instead of in the chunk that was sent.
+     *
+     * @param  list<int>  $positions  where each item of the chunk is in the caller's list
+     */
+    protected static function itemErrorsFrom(MailcheckApiException $e, array $positions): MailcheckApiException
     {
-        $shift = fn (string $text): string => (string) preg_replace_callback('/\bitems\.(\d+)\b/', fn (array $m) => 'items.'.((int) $m[1] + $offset), $text);
+        $shift = fn (string $text): string => (string) preg_replace_callback('/\bitems\.(\d+)\b/', fn (array $m) => 'items.'.($positions[(int) $m[1]] ?? (int) $m[1]), $text);
 
         $errors = [];
         foreach ($e->errors as $field => $messages) {
