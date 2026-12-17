@@ -93,8 +93,8 @@ class EmailCheck extends Model
     }
 
     /**
-     * Check now and wait for the answer (up to ~45 s). If it comes back unknown and not final,
-     * the webhook completes it later.
+     * Check now and wait for the answer (usually 3–4 s, at most the client's timeout, 10 s). If it comes
+     * back unknown and not final, the webhook completes it later.
      *
      * @param  array<string, mixed>  $attributes
      */

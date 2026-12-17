@@ -18,6 +18,24 @@ get currency exchange rates and draw icons as permanent image URLs.
 
 PHP 8.1+, Laravel 10, 11, 12 and 13.
 
+![facebook](https://icons.weanswer.it/icons/52/facebook-52748e08befbde80b0cb2adcf4072b00.png) ![instagram](https://icons.weanswer.it/icons/7a/instagram-7af9924057e555e89e3008c7ce6f8a87.png) ![linkedin](https://icons.weanswer.it/icons/21/linkedin-218b8598c8e62b37a1603aa6a183f77f.png) ![x](https://icons.weanswer.it/icons/cf/x-cff488b87e41d320c7cb84ef3c4a2dff.png) ![youtube](https://icons.weanswer.it/icons/65/youtube-65c9ad746a150ed5fb4a6fdb5446bf09.png) ![tiktok](https://icons.weanswer.it/icons/85/tiktok-85d2613d34a1b65714d6eb15b2e42e0b.png) ![wa](https://icons.weanswer.it/icons/18/wa-1898c22edc0825caa773a7b0f9c2c28a.png) ![pinterest](https://icons.weanswer.it/icons/27/pinterest-27f222c24c759bd7fef2029f189a1e9f.png) ![mdiEmailOutline](https://icons.weanswer.it/icons/9e/mdiEmailOutline-9eb605f2e63e351b7b4fd610ee2d4d02.png) ![mdiPhone](https://icons.weanswer.it/icons/34/mdiPhone-34019e1acbe0a499348c051fa56205f8.png) ![mdiMapMarker](https://icons.weanswer.it/icons/db/mdiMapMarker-db23681954bd2f3e330c136e7c34e8ef.png) ![mdiCalendar](https://icons.weanswer.it/icons/68/mdiCalendar-68f2ddd6046d956b316b841ff347a4c7.png)
+
+## Documentation
+
+This page is the short version. Each feature has a page with everything: full answers, every option, limits,
+errors and how to test.
+
+| | |
+|---|---|
+| [Checking email addresses](docs/checks.md) | sync, async and batch checks; states, results and reasons; the model, hooks and events; the validation rule |
+| [Webhooks](docs/webhooks.md) | what arrives, how it is verified, retries, managing the webhook from code |
+| [GeoIP lookups](docs/geoip.md) | the location and network of an IP address |
+| [Phone numbers](docs/phone.md) | validity, formats, country, type, network and porting |
+| [Exchange rates](docs/exchange-rates.md) | daily rates between ten currencies, today or any past day |
+| [Icons](docs/icons.md) | **a gallery of examples with the images they produce**, every parameter, your own icons |
+| [Configuration](docs/configuration.md) | token abilities, servers and failover, timeouts, limits, errors, every setting and command |
+| [Testing your app](docs/testing.md) | `Mailcheck::fake()` for every feature |
+
 ## Installation
 
 ```bash
@@ -35,31 +53,6 @@ phone numbers, `forex:read` for exchange rates, `icons:render` for icons and `ic
 MAILCHECKER_API_TOKEN=12|mc_…
 ```
 
-**The Mail Checker's servers.** By default the package uses the WeAnswer workers `ck1.weanswer.it` and
-`ck2.weanswer.it` (`https://<host>/api/v2`); the token works on every worker. Set `MAILCHECKER_HOSTS` only to
-use other servers (a port, or `http://` for a local Mail Checker, can be given):
-
-```dotenv
-MAILCHECKER_HOSTS=ck1.weanswer.it,ck2.weanswer.it   # the default
-MAILCHECKER_API_SPREAD=true    # the default: each call starts at a random worker; false = in order (primary first)
-```
-
-A call that can't reach a worker, or gets a server error (5xx) from it, goes straight to the next one; each
-worker is asked once per call, so with two workers it is the first, then the second, then the call fails
-(and `DeliverableEmail` lets the value through, unless `failOpen` is false). A worker that couldn't be
-reached (or answered 502, 503 or 504) is asked last for the next minute. A rate limit (429) is retried on
-the same worker (up to `MAILCHECKER_API_RETRIES` times): the limit is the same on all of them. Other client
-errors (4xx) fail at once. Every check carries a reference, so a check retried on another worker isn't made
-twice. With a single host, connection errors and 5xx are retried on it `MAILCHECKER_API_RETRIES` times.
-
-**Timeouts.** A worker gets 1 s to accept the connection (`MAILCHECKER_API_CONNECT_TIMEOUT`, DNS and TLS
-included) and 10 s for the whole request (`MAILCHECKER_API_TIMEOUT`). A check usually takes 3–4 s; the
-platform allows itself up to 45 s for slow mail servers, but none of the first few hundred checks took over
-7 s. If one takes longer than 10 s, the call goes to the other worker, which returns the unanswered check
-at once (same reference); the platform still finishes it, so the next check of that address answers from
-its cache. With two workers a failure is known within about 2 s when both are unreachable, and within about
-20 s when both accept the connection and then hang.
-
 ```bash
 php artisan mailchecker:setup --write-env
 ```
@@ -68,7 +61,11 @@ php artisan mailchecker:setup --write-env
 use another), writes `MAILCHECKER_WEBHOOK_SECRET` to `.env` and sends a test event. The webhook URL must
 be reachable from the Mail Checker over HTTPS. Async checks and hooks run on your queue: run a worker.
 
-Publish the config (`--tag=mailchecker-tools-config`) to change the table, model, queue, route or rule defaults.
+**The Mail Checker's servers.** The package uses the WeAnswer workers `ck1.weanswer.it` and `ck2.weanswer.it`;
+the token works on both. A call that can't reach a worker, or gets a server error from it, goes straight to the
+other one; a worker gets 1 s to accept the connection and 10 s for the whole request. Other servers
+(`MAILCHECKER_HOSTS`), the failover rules, timeouts and every other setting:
+[Configuration](docs/configuration.md).
 
 ## Checking addresses
 
@@ -82,14 +79,6 @@ EmailCheck::request('someone@example.com');             // async: queued, the we
 EmailCheck::requestMany($emails);                        // async, in batches of 100
 ```
 
-| `state` | |
-|---|---|
-| `pending` | saved here, not yet accepted by the Mail Checker (the job is queued) |
-| `queued` | accepted, not probed yet |
-| `waiting` | probed, the result is `unknown` (e.g. greylisting) and is being rechecked for up to 30 minutes |
-| `completed` | final when `final` is true |
-| `failed` | refused (e.g. not an address) or the Mail Checker couldn't be reached |
-
 | `result` | |
 |---|---|
 | `valid` | the mailbox exists |
@@ -97,200 +86,21 @@ EmailCheck::requestMany($emails);                        // async, in batches of
 | `unknown` | no definite answer (greylisting, timeouts, blocks, or a domain that accepts every address); usually safe to accept |
 
 A sync answer can be `unknown` with `final = false`: the Mail Checker keeps rechecking, and a webhook
-completes the row when it knows more.
-
-Every answer also says what the address is (kept in `details`, read with these helpers):
+completes the row when it knows more. Every answer also says what the address is:
 
 ```php
 $check->isCatchAll();   // the domain accepts every address, so the mailbox can't be confirmed
-                        // (result unknown, reason accept_all, final straight away)
 $check->isDisposable(); // a throwaway provider (mailinator, yopmail, …)
 $check->isRole();       // info@, support@, sales@, …: a function rather than a person
 $check->isFree();       // a personal mailbox (Gmail, Yahoo, Outlook, consumer ISPs like MWEB), not a company domain
 $check->didYouMean();   // 'jane@gmail.com' for jane@gamil.com, or null
 ```
 
-### Using the API directly
+Without the model, `Mailcheck::check()`, `checkBatch()`, `getCheck()` and `checks()` call the API directly.
+When a check gets its final result, `afterCheckCompleted()` on your model runs on the queue and
+`MailcheckerTools\Events\EmailCheckCompleted` is fired.
 
-```php
-use MailcheckerTools\Facades\Mailcheck;
-
-$check = Mailcheck::check('someone@example.com');                 // array: the API's check resource
-$check = Mailcheck::check('someone@example.com', async: true, reference: $myUuid);
-$rows = Mailcheck::checkBatch(['a@example.com', 'b@example.com']);  // split into calls of 100
-$check = Mailcheck::getCheck($id);
-$page = Mailcheck::checks(['result' => 'invalid', 'per_page' => 50]);
-```
-
-Errors throw `MailcheckerTools\Client\MailcheckApiException` (`status`, `errors`, `isRetryable()`).
-Checks made this way are still recorded in your table when their webhook arrives.
-
-## GeoIP lookups
-
-```php
-use MailcheckerTools\Facades\Mailcheck;
-
-$geo = Mailcheck::geoip('81.196.40.181');   // or an IPv6 address
-
-$geo['data']['success'];        // false: no location (always for private and reserved addresses)
-$geo['data']['country_code'];   // "RO"
-$geo['data']['city'];           // "Deva"
-$geo['data']['asn'];            // "AS8708 - DIGI ROMANIA S.A."
-$geo['cached'];                 // answered from the Mail Checker's cache
-$geo['stale'];                  // geoiplookup.io was down: an older answer
-$geo['fetched_at'];             // when it was looked up (null for private addresses)
-```
-
-`data` is [geoiplookup.io](https://geoiplookup.io)'s answer as the Mail Checker returns it: `ip`, `isp`, `org`,
-`hostname`, `latitude`, `longitude`, `postal_code`, `city`, `country_code`, `country_name`, `continent_code`,
-`continent_name`, `region`, `district`, `timezone_name`, `connection_type`, `asn_number`, `asn_org`, `asn`,
-`currency_code`, `currency_name`, `language_code`, `language_name`, `success`, `premium`.
-
-* The Mail Checker caches answers for 30 days. Answers with a location are also kept in your default cache
-  for a day (`MAILCHECKER_GEOIP_CACHE_MINUTES`, 0 = off).
-* An invalid address throws a `MailcheckApiException` with status 422. While geoiplookup.io is unavailable
-  and nothing is cached it throws with status 503 (`isRetryable()` is true).
-* Lookups count towards the application's per-minute limit. Timeout: `MAILCHECKER_GEOIP_TIMEOUT` (10 s).
-* From the command line: `php artisan mailchecker:geoip 81.196.40.181`.
-
-## Phone numbers
-
-```php
-use MailcheckerTools\Facades\Mailcheck;
-
-$phone = Mailcheck::phone('079 477 0100');         // read as a number of the application's default country
-$phone = Mailcheck::phone('0721 234 567', 'RO');   // or of the country you name (ISO code)
-
-$phone['data']['valid'];                  // false: see reason
-$phone['data']['e164'];                   // "+27794770100": the one to store
-$phone['data']['international'];          // "+27 79 477 0100"
-$phone['data']['national'];               // "079 477 0100"
-$phone['data']['dial'];                   // "0794770100": what to dial from the default country
-$phone['data']['country']['iso'];         // "ZA"
-$phone['data']['type'];                   // "mobile", "fixed_line", "toll_free", "voip", …
-$phone['data']['network']['original'];    // "Vodacom": who the number range was given to
-$phone['data']['network']['current'];     // "MTN": the network serving the number now (South African numbers)
-$phone['data']['network']['ported'];      // true: it moved (South African numbers)
-$phone['default_country'];                // "ZA": the country used for numbers without a country code
-$phone['network_lookup'];                 // "fetched", "cached", "stale", "unavailable" or "skipped"
-```
-
-* Numbers are read the way people write them: `082 123 4567`, `+27 (0) 82 123 4567`, `0027…`, `27…`. A number
-  without a country code is read as a number of the country you name, else of the application's default
-  country (set on the application in the portal), else South Africa's; `default_country` says which.
-* An invalid number is an answer, not an error: `valid` is false and `reason` says why (`not_a_number`,
-  `invalid_country_code`, `too_short`, `too_long`, `invalid_length`, `invalid`). The formats, type, location
-  and network are then null; `country` is the country it was read as, if any.
-* **South African numbers** are also looked up in the number portability database: `network.current` is the
-  network serving the number now, `network.ported` whether it moved from the network its range was given to,
-  `network.serviced_by` the database's own words (`MTN/MTNSP`) and `network.checked_at` when it was asked. The
-  Mail Checker reuses an answer for 90 days (and keeps each number's history). `network_lookup` says where they came from: `cached`,
-  `fetched` (asked now), `stale` (the database couldn't be reached: an older answer) or `unavailable`
-  (couldn't be reached and nothing kept: those fields are null).
-* **Other numbers** get the range holder only (`network.original`), and `network_lookup` is `skipped`.
-* Also in `data`: `number` (as given), `extension`, `country` (`iso`, `iso3`, `name`, `calling_code`), `location`
-  (a country, or a city for some fixed lines) and `time_zones`.
-* A missing number or an unknown country throws a `MailcheckApiException` with status 422.
-* Checks count towards the application's per-minute limit. Timeout: `MAILCHECKER_API_TIMEOUT` (10 s; the Mail
-  Checker answers within a few seconds even when it asks the portability database).
-* From the command line: `php artisan mailchecker:phone "082 123 4567" [--country=ZA]`.
-
-## Exchange rates
-
-```php
-use MailcheckerTools\Facades\Mailcheck;
-
-$rate = Mailcheck::exchangeRate('ZAR', 'USD');                // today
-$rate = Mailcheck::exchangeRate('ZAR', 'USD', '2025-06-30');  // or a past day (string or DateTimeInterface)
-
-$rate['rate'];         // 0.0547…: how many USD one ZAR buys
-$rate['date'];         // "2026-11-24": the UTC day of the rate
-$rate['stale'];        // today's rates weren't available: an earlier day's (see date)
-$rate['fetched_at'];   // when the Mail Checker got it from Fixer (null for the same currency)
-
-$usd = Mailcheck::convert(1500, 'ZAR', 'USD');                // 1500 × the rate, not rounded
-```
-
-* Currencies: AUD, CAD, CHF, EUR, GBP, JPY, RON, SEK, USD, ZAR (any direction; the same currency is 1). The Mail Checker fixes
-  each day's rate once, at 08:00 UTC (10:00 SAST), from the live market, and keeps it all day; after midnight
-  UTC that day is replaced by its official close. Before 08:00 UTC, "today" is answered with the previous
-  day's rate (`date` says which day). A past day it doesn't have yet is fetched on the first request.
-* Answers that aren't stale are also kept in your default cache for an hour (`MAILCHECKER_FOREX_CACHE_MINUTES`,
-  0 = off), so a "today" answer can be the previous day's for up to that long after the 08:00 UTC fix.
-* An unsupported currency or a bad date (future, before 1999, not `Y-m-d`) throws a `MailcheckApiException`
-  with status 422. While Fixer is unavailable and nothing is stored it throws with status 503 (`isRetryable()`
-  is true).
-* Requests count towards the application's per-minute limit. Timeout: `MAILCHECKER_FOREX_TIMEOUT` (10 s).
-* From the command line: `php artisan mailchecker:forex ZAR USD 1500 [--date=2025-06-30]`.
-
-## Icons
-
-```php
-use MailcheckerTools\Facades\Mailcheck;
-
-// A white Facebook glyph on a blue circle, 40 px: a permanent, public PNG URL.
-$url = Mailcheck::iconUrl('facebook', ['shape' => 'circle', 'shape_color' => '#1877f2', 'size' => 40]);
-
-// <img src="{{ $url }}" width="20" height="20" alt="Facebook">   (40 px shown at 20: sharp on retina screens)
-
-$icon = Mailcheck::icon('mdiEmailOutline', ['colors' => ['#333333'], 'format' => 'svg']);
-$icon['url'];      // https://icons.weanswer.it/icons/3f/mdiEmailOutline-3f9a….svg
-$icon['width'];    // 64 (also height, format, bytes, hash)
-$icon['cached'];   // true: the Mail Checker had made it before (the same URL)
-```
-
-* The same icon and parameters always give the same URL, and it never stops working: put it in emails and
-  cache it for good. URLs are also kept in your default cache for 30 days (`MAILCHECKER_ICONS_CACHE_MINUTES`,
-  0 = off), so an icon is asked for once.
-* **Icons**: the WeAnswer set (facebook, instagram, linkedin, x, tiktok, youtube, wa, mail, website, …) and the
-  Material Design Icons (`mdiAccount`, `mdiEmailOutline`, … about 7,450), plus your own.
-  `Mailcheck::icons(['search' => 'email'])` lists them (`data`, `total`, `page`, `per_page`; filters `search`,
-  `collection` (custom, mdi, uploaded), `kind` (glyph, artwork), `brand`, `own`, `page`, `per_page`).
-* **Parameters** (all optional; sizes and distances are percentages of the icon's size):
-
-| parameter | values | default |
-|---|---|---|
-| `format` | `png`, `svg`, `jpeg`, `webp` | `png` |
-| `size` | width in pixels, 8 to 1024 | 64 |
-| `colors` | one per colour slot, e.g. `['#ffffff']` (a glyph has one) | black; white on a shape |
-| `shape` | `none`, `circle`, `square`, `rounded` | `none` |
-| `shape_color` | a hex colour, or `transparent` (with a border: an outline) | `#000000` |
-| `radius` | corners of `rounded`, 0 to 50 | 20 |
-| `padding` | space around the glyph, -20 to 40 (negative: bigger) | 0 (the glyph's own margin) |
-| `border_width`, `border_color`, `border_gap` | a ring along the shape's edge, and the space inside it | none |
-| `background` | fills the whole square; a JPEG is white unless set | transparent |
-| `trim` | fit the drawing's own bounds instead of its margin | false |
-| `quality` | jpeg and webp, 50 to 100 (webp 100: lossless) | 90 |
-
-* **Artwork** (the separators, the WeAnswer logo) is drawn as it is, `size` wide in its own proportions; shapes
-  and padding don't apply.
-* **Your own icons** (token ability `icons:manage`): `Mailcheck::uploadIcon('our-logo', $svg, ['name' => 'Our logo'])`
-  adds an SVG (or replaces the one with that slug; URLs already made keep their drawing), and
-  `Mailcheck::deleteIcon('our-logo')` removes it (its URLs keep working). Colours that can change are written
-  `#000000` (the first), `#000001` (the second), …; or pass `'mono' => true` to make every colour the first.
-  `'strip_background' => true` takes off a background shape drawn first in `#000000`. Scripts, images, text,
-  filters and links to other documents are left out (`warnings` lists them). Your icons go before the shared
-  ones of the same slug.
-* An unknown icon or a bad parameter throws a `MailcheckApiException` with status 422; 503 when no worker can
-  draw icons (`isRetryable()` is true).
-* From the command line: `php artisan mailchecker:icon facebook --shape=circle --shape-color=1877f2 --size=40`.
-
-## Hooks and events
-
-When a check gets its final result (by webhook, `checkNow()` or `mailchecker:sync`):
-
-* `afterCheckCompleted()` on your model runs on the queue, if you define it;
-* `MailcheckerTools\Events\EmailCheckCompleted` is fired.
-
-```php
-class EmailCheck extends \MailcheckerTools\Models\EmailCheck
-{
-    public function afterCheckCompleted(): void
-    {
-        if ($this->isInvalid()) { /* … */ }
-    }
-}
-```
+More: [states and reasons, the full answer, batches, listing, how fresh a result is, the model, hooks](docs/checks.md).
 
 ## Validation rule
 
@@ -304,35 +114,109 @@ $request->validate([
 ]);
 ```
 
-Throwaway addresses pass by default; refuse them with `new DeliverableEmail(allowDisposable: false)` (or
-`MAILCHECKER_RULE_ALLOW_DISPOSABLE=false`).
+Throwaway addresses pass by default; refuse them with `new DeliverableEmail(allowDisposable: false)`. The rule
+makes a sync check and caches the result per address for a day.
 
-The rule makes a sync check and caches the result per address (`MAILCHECKER_RULE_CACHE_MINUTES`, 1 day).
+More: [arguments, messages and caching](docs/checks.md#validation-rule).
 
 ## Webhooks
 
-Events are POSTed as JSON to `/mailchecker/webhook`:
-
-```json
-{"id": "01J…", "type": "check.completed", "created_at": "…Z", "application": {"id": "…", "name": "…"},
- "data": {"id": "01J…", "email": "someone@example.com", "reference": "…", "state": "completed",
-          "result": "valid", "reason": "accepted", "final": true, …}}
-```
-
-* `X-Mailcheck-Signature` = hex HMAC-SHA256 of the raw body with `MAILCHECKER_WEBHOOK_SECRET`, compared in
-  constant time; `X-Mailcheck-Timestamp` must be within 5 minutes. Anything else gets a 401.
-* Each event id (`X-Mailcheck-Webhook-Id`) is processed once (cache, 24 h); a failure lets the platform retry.
-* Turn the route off with `MAILCHECKER_WEBHOOK_ROUTE=false`, or change its path with `MAILCHECKER_WEBHOOK_PATH`.
-
-## Missed webhooks
-
-If your app was down for a while, schedule the safety net:
+Results of async checks are POSTed to `/mailchecker/webhook`, signed with `MAILCHECKER_WEBHOOK_SECRET`
+(`X-Mailcheck-Signature`, hex HMAC-SHA256 of the raw body). The package verifies each one, processes it once
+and updates the row. If your app was down for a while, schedule the safety net:
 
 ```php
 Schedule::command('mailchecker:sync')->everyFifteenMinutes();
 ```
 
-It re-submits checks stuck in `pending` and refreshes unfinished ones from the API.
+More: [the event, headers, retries, rotating the secret](docs/webhooks.md).
+
+## GeoIP lookups
+
+```php
+use MailcheckerTools\Facades\Mailcheck;
+
+$geo = Mailcheck::geoip('81.196.40.181');   // or an IPv6 address
+
+$geo['data']['success'];        // false: no location (always for private and reserved addresses)
+$geo['data']['country_code'];   // "RO"
+$geo['data']['city'];           // "Deva"
+$geo['data']['asn'];            // "AS8708 - DIGI ROMANIA S.A."
+```
+
+Answers are kept by the Mail Checker for 30 days and in your cache for a day.
+From the command line: `php artisan mailchecker:geoip 81.196.40.181`.
+
+More: [every field, freshness, errors](docs/geoip.md).
+
+## Phone numbers
+
+```php
+$phone = Mailcheck::phone('079 477 0100');         // read as a number of the application's default country
+$phone = Mailcheck::phone('0721 234 567', 'RO');   // or of the country you name (ISO code)
+
+$phone['data']['valid'];                  // false: see reason
+$phone['data']['e164'];                   // "+27794770100": the one to store
+$phone['data']['international'];          // "+27 79 477 0100"
+$phone['data']['type'];                   // "mobile", "fixed_line", "toll_free", "voip", …
+$phone['data']['network']['original'];    // "Vodacom": who the number range was given to
+$phone['data']['network']['current'];     // "MTN": the network serving the number now (South African numbers)
+$phone['data']['network']['ported'];      // true: it moved (South African numbers)
+```
+
+An invalid number is an answer (`valid` false, with a `reason`), not an error.
+From the command line: `php artisan mailchecker:phone "082 123 4567" [--country=ZA]`.
+
+More: [every field, how numbers are read, networks and porting](docs/phone.md).
+
+## Exchange rates
+
+```php
+$rate = Mailcheck::exchangeRate('ZAR', 'USD');                // today
+$rate = Mailcheck::exchangeRate('ZAR', 'USD', '2025-06-30');  // or a past day (string or DateTimeInterface)
+
+$rate['rate'];         // 0.0547…: how many USD one ZAR buys
+$rate['date'];         // "2026-11-24": the UTC day of the rate
+
+$usd = Mailcheck::convert(1500, 'ZAR', 'USD');                // 1500 × the rate, not rounded
+```
+
+Currencies: AUD, CAD, CHF, EUR, GBP, JPY, RON, SEK, USD, ZAR, in any direction. Each day's rate is fixed once,
+at 08:00 UTC. From the command line: `php artisan mailchecker:forex ZAR USD 1500 [--date=2025-06-30]`.
+
+More: [which rate you get, stale answers, errors](docs/exchange-rates.md).
+
+## Icons
+
+```php
+// A white Facebook glyph on a blue circle, 48 px: a permanent, public PNG URL.
+$url = Mailcheck::iconUrl('facebook', ['shape' => 'circle', 'shape_color' => '#1877f2', 'size' => 48]);
+
+// <img src="{{ $url }}" width="24" height="24" alt="Facebook">   (48 px shown at 24: sharp on retina screens)
+```
+
+The same icon and parameters always give the same URL, and it never stops working: put it in emails and cache
+it for good. Each image below is served by `icons.weanswer.it` and was made by the call next to it:
+
+| Call | Result |
+|---|---|
+| `Mailcheck::iconUrl('facebook', ['shape' => 'circle', 'shape_color' => '#1877f2', 'size' => 48])` | ![facebook](https://icons.weanswer.it/icons/52/facebook-52748e08befbde80b0cb2adcf4072b00.png) |
+| `Mailcheck::iconUrl('mdiEmailOutline', ['shape' => 'rounded', 'shape_color' => '#2563eb'])` | ![mdiEmailOutline](https://icons.weanswer.it/icons/74/mdiEmailOutline-74945d8557d7bbf897dfffd54696a982.png) |
+| `Mailcheck::iconUrl('mdiPhone', ['shape' => 'circle', 'shape_color' => 'transparent', 'border_width' => 4, 'border_color' => '#0f766e', 'colors' => ['#0f766e']])` | ![mdiPhone](https://icons.weanswer.it/icons/e9/mdiPhone-e9630b3a654f75aa023fa6ba877ce2ef.png) |
+| `Mailcheck::iconUrl('mdiPhone', ['shape' => 'rounded', 'radius' => 25, 'shape_color' => '#fef3c7', 'border_width' => 5, 'border_color' => '#f59e0b', 'colors' => ['#b45309']])` | ![mdiPhone](https://icons.weanswer.it/icons/22/mdiPhone-225c67d361a5c15053817191e8672b9e.png) |
+| `Mailcheck::iconUrl('mdiStar', ['shape' => 'circle', 'shape_color' => '#7c3aed', 'padding' => -10])` | ![mdiStar](https://icons.weanswer.it/icons/13/mdiStar-1341ed4adecfef25842e5463fec0720c.png) |
+| `Mailcheck::iconUrl('wai', ['size' => 300, 'colors' => ['#2563eb', '#f59e0b']])` | ![wai](https://icons.weanswer.it/icons/ae/wai-ae8b10141b17de5fa74d4b0c46fa1b39.png) |
+| `Mailcheck::iconUrl('sep1', ['size' => 600, 'colors' => ['#2563eb']])` | ![sep1](https://icons.weanswer.it/icons/5b/sep1-5baff06081702bd48ef94380f9d3b341.png) |
+
+* **Icons**: the WeAnswer set (facebook, instagram, linkedin, x, tiktok, youtube, wa, mail, website, …) and the
+  Material Design Icons (`mdiAccount`, `mdiEmailOutline`, … about 7,450), plus your own SVGs
+  (`Mailcheck::uploadIcon()`). `Mailcheck::icons(['search' => 'email'])` lists them.
+* **Parameters**: `format` (png, svg, jpeg, webp), `size`, `colors`, `shape` (circle, square, rounded),
+  `shape_color`, `radius`, `padding`, `border_width`, `border_color`, `border_gap`, `background`, `trim`,
+  `quality`.
+* From the command line: `php artisan mailchecker:icon facebook --shape=circle --shape-color=1877f2 --size=48`.
+
+More: [the gallery, every parameter, finding icons, your own icons](docs/icons.md).
 
 ## Testing your app
 
@@ -344,90 +228,12 @@ $fake = Mailcheck::fake(['gone@example.com' => 'invalid', '*' => 'valid']);
 // … code under test …
 
 $fake->assertChecked('gone@example.com');
-$fake->assertNothingChecked();
-$fake->assertBatchChecked(100);
 ```
 
-No HTTP is made; `checkNow()` and the validation rule get the canned results. Give an array to set the
-address flags too:
+No HTTP is made. GeoIP, phone numbers, exchange rates and icons are faked too, with `withGeoip()`,
+`withPhones()`, `withExchangeRates()` and `withIcons()` to set answers and an assertion for each.
 
-```php
-Mailcheck::fake([
-    'temp@mailinator.com' => ['result' => 'valid', 'disposable' => true],
-    'jane@ymail.com' => ['catch_all' => true],          // unknown, reason accept_all
-    'info@gamil.com' => ['result' => 'invalid', 'role' => true, 'did_you_mean' => 'info@gmail.com'],
-]);
-```
-
-GeoIP answers default to a located address (Cape Town, ZA); override fields per address, or throw:
-
-```php
-$fake = Mailcheck::fake()->withGeoip([
-    '81.196.40.181' => ['city' => 'Deva', 'country_code' => 'RO'],
-    '10.0.0.1' => ['success' => false],
-    '*' => new \MailcheckerTools\Client\MailcheckApiException('GeoIP lookup is temporarily unavailable.', 503),
-]);
-
-$fake->assertGeoipLookedUp('81.196.40.181');
-$fake->assertNoGeoipLookups();
-```
-
-Phone numbers are read the way the Mail Checker reads them, for South Africa (the default country), the UK and
-Romania; South African numbers follow the Mail Checker's own fake portability database:
-
-| number | answer |
-|---|---|
-| `082 123 4567`, `+27 82 123 4567`, `0027…` | a valid South African mobile (`0[6-8]…`), not ported, on the network of its range (082 Vodacom, 083 MTN, 084 Cell C, 081 Telkom, …) |
-| ending in `00` | ported to MTN (`079 477 0100`: Vodacom → MTN) |
-| ending in `99` | the portability database couldn't be reached (`network_lookup` is `unavailable`) |
-| `021 123 4567` | a South African fixed line |
-| `+44 7700 900123`, `+40 721 234 567` (or `07…` with country GB or RO) | a UK or Romanian mobile, `network_lookup` `skipped` |
-| fewer or more than 9 digits after the `0` (10 for the UK) | `too_short` or `too_long` |
-| no digits; another country code or country | `not_a_number`; `invalid_country_code` |
-| an empty number, or a country that isn't two letters | a `MailcheckApiException` with status 422 |
-
-Override fields per number (as given), or throw:
-
-```php
-$fake = Mailcheck::fake()->withPhones([
-    '082 123 4567' => ['network' => ['current' => 'Cell C', 'ported' => true]],   // merged into the fake's answer
-    '084 123 4567' => ['network_lookup' => 'stale'],
-    '*' => new \MailcheckerTools\Client\MailcheckApiException('Too many requests.', 429),
-]);
-
-$fake->assertPhoneChecked('082 123 4567');
-$fake->assertPhoneChecked(fn (string $number, ?string $country) => $country === 'RO');
-$fake->assertNoPhoneChecks();
-```
-
-Exchange rates default to round numbers (one EUR buys 0.8 GBP, 5 RON, 1.25 USD, 20 ZAR, so USD/ZAR is 16);
-set a pair (the other direction is worked out), or throw:
-
-```php
-$fake = Mailcheck::fake()->withExchangeRates([
-    'USD/ZAR' => 18.2,
-    'EUR/RON' => new \MailcheckerTools\Client\MailcheckApiException('Exchange rates are temporarily unavailable.', 503),
-]);
-
-$fake->assertExchangeRateRequested('USD/ZAR');
-$fake->assertNoExchangeRateRequests();
-```
-
-Icons get a URL on `https://icons.example.test`, the same for the same parameters, for the common slugs
-(facebook, instagram, linkedin, x, youtube, wa, mail, website, mdiAccount, mdiEmailOutline, sep1) and the icons
-you upload; other slugs throw a 422. Override fields per slug, or throw:
-
-```php
-$fake = Mailcheck::fake()->withIcons([
-    'our-brand' => ['url' => 'https://cdn.example.com/brand.png'],
-    '*' => new \MailcheckerTools\Client\MailcheckApiException('Icons cannot be drawn on this worker right now.', 503),
-]);
-
-$fake->assertIconRendered('facebook');
-$fake->assertIconRendered(fn (string $icon, array $options) => ($options['shape'] ?? null) === 'circle');
-$fake->assertNoIconRenders();
-$fake->assertIconUploaded('our-logo');
-```
+More: [canned answers and assertions for every feature](docs/testing.md).
 
 ## Development
 

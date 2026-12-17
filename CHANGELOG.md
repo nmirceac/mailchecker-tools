@@ -2,6 +2,7 @@
 
 ## 0.0.8 (unreleased), pre-release
 
+- Docs: a page per feature in `docs/` (checks, webhooks, GeoIP, phone numbers, exchange rates, icons, configuration, testing), with full answers, every option, limits and errors; the README is now the short version. `docs/icons.md` has a gallery of example calls with the images they produce.
 - `Mailcheck::iconUrl($icon, $options = [])` and `Mailcheck::icon()`: an icon recoloured, alone or on a circle, square or rounded square (with a border, padding, background, trim), as a png, svg, jpeg or webp file with a permanent public URL (`POST /api/v2/icons/render`, token ability `icons:render`). The same icon and parameters always give the same URL; URLs are kept in your default cache for 30 days (`MAILCHECKER_ICONS_CACHE_MINUTES`, 0 = off).
 - `Mailcheck::icons($filters)`: the icons an application can draw (`GET /api/v2/icons`): the WeAnswer set, the Material Design Icons and its own.
 - `Mailcheck::uploadIcon($slug, $svg, $options)` and `deleteIcon($slug)`: an application's own icons (`POST /api/v2/icons`, `DELETE /api/v2/icons/{slug}`, token ability `icons:manage`).

@@ -1,0 +1,307 @@
+# Icons
+
+One call returns the permanent, public URL of an image file: an icon from the library (or your own SVG),
+recoloured, alone or on a circle, square or rounded square, as a png, svg, jpeg or webp. It is made for places
+that can't use SVG or icon fonts, such as emails and PDFs, and works just as well on a site.
+
+```php
+use MailcheckerTools\Facades\Mailcheck;
+
+$url = Mailcheck::iconUrl('facebook', ['shape' => 'circle', 'shape_color' => '#1877f2', 'size' => 48]);
+// https://icons.weanswer.it/icons/52/facebook-52748e08befbde80b0cb2adcf4072b00.png
+```
+
+![facebook](https://icons.weanswer.it/icons/52/facebook-52748e08befbde80b0cb2adcf4072b00.png) ![instagram](https://icons.weanswer.it/icons/7a/instagram-7af9924057e555e89e3008c7ce6f8a87.png) ![linkedin](https://icons.weanswer.it/icons/21/linkedin-218b8598c8e62b37a1603aa6a183f77f.png) ![x](https://icons.weanswer.it/icons/cf/x-cff488b87e41d320c7cb84ef3c4a2dff.png) ![youtube](https://icons.weanswer.it/icons/65/youtube-65c9ad746a150ed5fb4a6fdb5446bf09.png) ![tiktok](https://icons.weanswer.it/icons/85/tiktok-85d2613d34a1b65714d6eb15b2e42e0b.png) ![wa](https://icons.weanswer.it/icons/18/wa-1898c22edc0825caa773a7b0f9c2c28a.png) ![pinterest](https://icons.weanswer.it/icons/27/pinterest-27f222c24c759bd7fef2029f189a1e9f.png)
+
+**Every image on this page is served by `icons.weanswer.it` and was made by the call written next to it.**
+The same icon and parameters always give the same URL, and it never stops working: put it in emails and
+cache it for good.
+
+* [Gallery](#gallery): [colour and size](#colour-and-size), [shapes](#shapes), [borders and outlines](#borders-and-outlines),
+  [padding and trim](#padding-and-trim), [background](#background), [formats](#formats),
+  [Material Design Icons](#material-design-icons), [artwork](#artwork)
+* [Parameters](#parameters)
+* [The answer and its URL](#the-answer-and-its-url)
+* [Finding icons](#finding-icons)
+* [Your own icons](#your-own-icons)
+* [Errors and limits](#errors-and-limits)
+* [Command line](#command-line)
+
+Token abilities: `icons:render` to draw and list (every token has it), `icons:manage` to upload your own
+(ticked per token in the portal).
+
+## Gallery
+
+Each row is `Mailcheck::iconUrl('<icon>', <options>)`. Images are shown at the size they were drawn (`size`,
+64 px unless given). Some examples are black on a transparent background, so they disappear on a dark page.
+
+### Colour and size
+
+A glyph has one colour: `colors` takes it as the first item. Without a shape the default is black.
+
+| Icon | Options | Result |
+|---|---|---|
+| `facebook` | `[]` | ![facebook](https://icons.weanswer.it/icons/4f/facebook-4fe5316fb69da4d8ee185949c422e93c.png) |
+| `facebook` | `['colors' => ['#1877f2']]` | ![facebook](https://icons.weanswer.it/icons/bc/facebook-bc5c803047d2bd69b0f42b0c0126bf0d.png) |
+| `mdiHeart` | `['colors' => ['#e11d48'], 'size' => 16]` | ![mdiHeart](https://icons.weanswer.it/icons/6a/mdiHeart-6a648605c5f6865ae873f42abefbf8b0.png) |
+| `mdiHeart` | `['colors' => ['#e11d48'], 'size' => 24]` | ![mdiHeart](https://icons.weanswer.it/icons/5d/mdiHeart-5de40f6e6bb7b3baeb75caf5d7260f0c.png) |
+| `mdiHeart` | `['colors' => ['#e11d48'], 'size' => 32]` | ![mdiHeart](https://icons.weanswer.it/icons/98/mdiHeart-984fa50f44d59d5fe95e5be4e6634c30.png) |
+| `mdiHeart` | `['colors' => ['#e11d48'], 'size' => 64]` | ![mdiHeart](https://icons.weanswer.it/icons/42/mdiHeart-4290ee944f806afa396cb7f7177cb84f.png) |
+| `mdiHeart` | `['colors' => ['#e11d48'], 'size' => 128]` | ![mdiHeart](https://icons.weanswer.it/icons/b9/mdiHeart-b92f38a41b1a50ed4b2575a1af59c253.png) |
+
+`size` is the width in pixels, 8 to 1024. For sharp icons on retina screens, draw twice the size you show:
+`'size' => 40` in `<img src="…" width="20" height="20">`.
+
+### Shapes
+
+On a shape the glyph is **white** unless you give `colors`; the shape is black unless you give `shape_color`.
+
+| Icon | Options | Result |
+|---|---|---|
+| `mdiEmailOutline` | `['shape' => 'circle', 'shape_color' => '#2563eb']` | ![mdiEmailOutline](https://icons.weanswer.it/icons/6b/mdiEmailOutline-6b132167a2a43ddc0b8d4d3dac65946c.png) |
+| `mdiEmailOutline` | `['shape' => 'square', 'shape_color' => '#2563eb']` | ![mdiEmailOutline](https://icons.weanswer.it/icons/e1/mdiEmailOutline-e137dfb37abcbc41c59a73c210bc8698.png) |
+| `mdiEmailOutline` | `['shape' => 'rounded', 'shape_color' => '#2563eb']` | ![mdiEmailOutline](https://icons.weanswer.it/icons/74/mdiEmailOutline-74945d8557d7bbf897dfffd54696a982.png) |
+| `mdiEmailOutline` | `['shape' => 'rounded', 'radius' => 10, 'shape_color' => '#2563eb']` | ![mdiEmailOutline](https://icons.weanswer.it/icons/96/mdiEmailOutline-96491ebfa388331f5a4b3f4fae5e716e.png) |
+| `mdiEmailOutline` | `['shape' => 'rounded', 'radius' => 35, 'shape_color' => '#2563eb']` | ![mdiEmailOutline](https://icons.weanswer.it/icons/8a/mdiEmailOutline-8a027a4982a93625ebf6055955b0695b.png) |
+| `mdiEmailOutline` | `['shape' => 'rounded', 'radius' => 50, 'shape_color' => '#2563eb']` | ![mdiEmailOutline](https://icons.weanswer.it/icons/3c/mdiEmailOutline-3ca4b9e08aed9309d42a3fb525051b3c.png) |
+| `mdiEmailOutline` | `['shape' => 'circle', 'shape_color' => '#dbeafe', 'colors' => ['#2563eb']]` | ![mdiEmailOutline](https://icons.weanswer.it/icons/43/mdiEmailOutline-4379209e2b2d991f1d17368ce8f5dff3.png) |
+
+`radius` is a percentage of the size (0 to 50, default 20): 50 is a circle.
+
+### Borders and outlines
+
+A border is a ring along the shape's edge, so it needs a shape. `border_gap` leaves space between the ring and
+the fill. For an outline, make the shape `transparent` and give the glyph a colour (it would be white).
+
+| Icon | Options | Result |
+|---|---|---|
+| `mdiPhone` | `['shape' => 'circle', 'shape_color' => 'transparent', 'border_width' => 4, 'border_color' => '#0f766e', 'colors' => ['#0f766e']]` | ![mdiPhone](https://icons.weanswer.it/icons/e9/mdiPhone-e9630b3a654f75aa023fa6ba877ce2ef.png) |
+| `mdiPhone` | `['shape' => 'circle', 'shape_color' => '#0f766e', 'border_width' => 4, 'border_color' => '#f59e0b']` | ![mdiPhone](https://icons.weanswer.it/icons/5e/mdiPhone-5e171020b25ed94e9d74d5b912a58a81.png) |
+| `mdiPhone` | `['shape' => 'circle', 'shape_color' => '#0f766e', 'border_width' => 4, 'border_color' => '#0f766e', 'border_gap' => 4]` | ![mdiPhone](https://icons.weanswer.it/icons/9f/mdiPhone-9f4f4f61a45e3b4d9468786bdc4286e6.png) |
+| `mdiPhone` | `['shape' => 'rounded', 'radius' => 25, 'shape_color' => '#fef3c7', 'border_width' => 5, 'border_color' => '#f59e0b', 'colors' => ['#b45309']]` | ![mdiPhone](https://icons.weanswer.it/icons/22/mdiPhone-225c67d361a5c15053817191e8672b9e.png) |
+
+### Padding and trim
+
+Library glyphs carry their own margin. `padding` adds space around the glyph (up to 40) or, when negative (down
+to -20), makes it bigger. `trim` fits the drawing's own bounds instead of that margin.
+
+| Icon | Options | Result |
+|---|---|---|
+| `mdiStar` | `['shape' => 'circle', 'shape_color' => '#7c3aed', 'padding' => -10]` | ![mdiStar](https://icons.weanswer.it/icons/13/mdiStar-1341ed4adecfef25842e5463fec0720c.png) |
+| `mdiStar` | `['shape' => 'circle', 'shape_color' => '#7c3aed']` | ![mdiStar](https://icons.weanswer.it/icons/3f/mdiStar-3f58965783351c1300d4506409b3abf3.png) |
+| `mdiStar` | `['shape' => 'circle', 'shape_color' => '#7c3aed', 'padding' => 10]` | ![mdiStar](https://icons.weanswer.it/icons/f0/mdiStar-f088140728f8701152e275966dc4b3b7.png) |
+| `mdiStar` | `['shape' => 'circle', 'shape_color' => '#7c3aed', 'padding' => 25]` | ![mdiStar](https://icons.weanswer.it/icons/28/mdiStar-2826084ce82dbcb11cac8746371f25a2.png) |
+| `mdiStar` | `['colors' => ['#7c3aed'], 'background' => '#ede9fe']` | ![mdiStar](https://icons.weanswer.it/icons/06/mdiStar-06f53155068f9c227b55f91625e7ff0a.png) |
+| `mdiStar` | `['colors' => ['#7c3aed'], 'background' => '#ede9fe', 'trim' => true]` | ![mdiStar](https://icons.weanswer.it/icons/38/mdiStar-385f52dacb75262a6be178fda08e573a.png) |
+
+### Background
+
+`background` fills the whole square, the corners around a circle included. A JPEG has no transparency: it is
+white unless `background` is set.
+
+| Icon | Options | Result |
+|---|---|---|
+| `mdiBell` | `['shape' => 'circle', 'shape_color' => '#dc2626', 'background' => '#fee2e2']` | ![mdiBell](https://icons.weanswer.it/icons/a6/mdiBell-a69a38db7d0451b3a7adaf37e0f7dce7.png) |
+| `mdiBell` | `['format' => 'jpeg', 'shape' => 'circle', 'shape_color' => '#dc2626']` | ![mdiBell](https://icons.weanswer.it/icons/14/mdiBell-1415006a71804672c7e49a748f16d6b0.jpg) |
+| `mdiBell` | `['format' => 'jpeg', 'shape' => 'circle', 'shape_color' => '#dc2626', 'background' => '#111827']` | ![mdiBell](https://icons.weanswer.it/icons/e2/mdiBell-e2cfdcee9ec066e28bb6eaecf73ae4b5.jpg) |
+
+### Formats
+
+The same icon in each format. `quality` (50 to 100, default 90) applies to jpeg and webp; webp at 100 is
+lossless.
+
+| Icon | Options | Result | File |
+|---|---|---|---|
+| `mdiMapMarker` | `['shape' => 'circle', 'shape_color' => '#ea580c']` | ![mdiMapMarker](https://icons.weanswer.it/icons/fd/mdiMapMarker-fdbe50eb2373139a49d3448a02b721a5.png) | png, 945 bytes |
+| `mdiMapMarker` | `['format' => 'svg', 'shape' => 'circle', 'shape_color' => '#ea580c']` | ![mdiMapMarker](https://icons.weanswer.it/icons/dd/mdiMapMarker-ddaee4fcb6bc85beb203955cab038d28.svg) | svg, 500 bytes |
+| `mdiMapMarker` | `['format' => 'jpeg', 'shape' => 'circle', 'shape_color' => '#ea580c']` | ![mdiMapMarker](https://icons.weanswer.it/icons/af/mdiMapMarker-afd6304f6b274f3f229cf9aead833167.jpg) | jpeg (`.jpg`), 3,294 bytes |
+| `mdiMapMarker` | `['format' => 'webp', 'shape' => 'circle', 'shape_color' => '#ea580c']` | ![mdiMapMarker](https://icons.weanswer.it/icons/cc/mdiMapMarker-cc04959684cd49236d85caabe5a6443b.webp) | webp, 1,460 bytes |
+
+Use png for emails (every client shows it), svg where the page can scale it.
+
+### Material Design Icons
+
+About 7,450 icons named `mdi…` (`mdiAccount`, `mdiEmailOutline`, …), all drawn the same way:
+
+![mdiEmailOutline](https://icons.weanswer.it/icons/9e/mdiEmailOutline-9eb605f2e63e351b7b4fd610ee2d4d02.png) ![mdiPhone](https://icons.weanswer.it/icons/34/mdiPhone-34019e1acbe0a499348c051fa56205f8.png) ![mdiMapMarker](https://icons.weanswer.it/icons/db/mdiMapMarker-db23681954bd2f3e330c136e7c34e8ef.png) ![mdiCalendar](https://icons.weanswer.it/icons/68/mdiCalendar-68f2ddd6046d956b316b841ff347a4c7.png) ![mdiCheckCircle](https://icons.weanswer.it/icons/dc/mdiCheckCircle-dc01b439cd5669e08dc6c0b483d21a35.png) ![mdiCartOutline](https://icons.weanswer.it/icons/9a/mdiCartOutline-9a3f848e6b070b50f8a545d27dfd71eb.png) ![mdiLock](https://icons.weanswer.it/icons/df/mdiLock-df8d55a55af5064b7209ef53497b1533.png) ![mdiBell](https://icons.weanswer.it/icons/8f/mdiBell-8fc23344e2f9d3404e6e49e0b6f6ad39.png)
+
+```php
+foreach (['mdiEmailOutline', 'mdiPhone', 'mdiMapMarker', 'mdiCalendar', 'mdiCheckCircle', 'mdiCartOutline', 'mdiLock', 'mdiBell'] as $icon) {
+    $urls[$icon] = Mailcheck::iconUrl($icon, ['shape' => 'rounded', 'shape_color' => '#1e293b', 'size' => 48]);
+}
+```
+
+### Artwork
+
+Artwork (the separators, the WeAnswer logo, the `lwat-…` badges) is drawn as it is, `size` wide in its own
+proportions; shapes, padding and borders don't apply. Some artwork has two colours: `colors` takes one per
+slot.
+
+| Icon | Options | Result |
+|---|---|---|
+| `wai` | `['size' => 300, 'colors' => ['#2563eb', '#f59e0b']]` | ![wai](https://icons.weanswer.it/icons/ae/wai-ae8b10141b17de5fa74d4b0c46fa1b39.png) |
+| `lwat-1-full` | `['size' => 96, 'colors' => ['#2563eb', '#f59e0b']]` | ![lwat-1-full](https://icons.weanswer.it/icons/0c/lwat-1-full-0ce9f3e7f31e1bfc002f7ad529397868.png) |
+| `lwat-2-circled` | `['size' => 96, 'colors' => ['#2563eb', '#f59e0b']]` | ![lwat-2-circled](https://icons.weanswer.it/icons/31/lwat-2-circled-31119d2f9e36176d91c424c568b11e09.png) |
+
+Separators, 600 px wide (`sep1` to `sep5`, each with its own colour):
+
+![sep1](https://icons.weanswer.it/icons/5b/sep1-5baff06081702bd48ef94380f9d3b341.png)
+
+![sep2](https://icons.weanswer.it/icons/87/sep2-873943dcf24c9f438643e9311d894c45.png)
+
+![sep3](https://icons.weanswer.it/icons/be/sep3-be34da11d0bebfb80821f56bc1de3096.png)
+
+![sep4](https://icons.weanswer.it/icons/b9/sep4-b9be03061e13411be1aa9ab6bf0252df.png)
+
+![sep5](https://icons.weanswer.it/icons/87/sep5-875aa17f03c92358c552167929c8dc3c.png)
+
+```php
+$url = Mailcheck::iconUrl('sep1', ['size' => 600, 'colors' => ['#2563eb']]);   // 600 × 37
+```
+
+## Parameters
+
+All optional. Sizes and distances are percentages of the icon's size.
+
+| Parameter | Values | Default |
+|---|---|---|
+| `format` | `png`, `svg`, `jpeg`, `webp` | `png` |
+| `size` | width in pixels, 8 to 1024 | 64 |
+| `colors` | one per colour slot, e.g. `['#ffffff']` (a glyph has one) | the icon's own (black); white on a shape |
+| `shape` | `none`, `circle`, `square`, `rounded` | `none` |
+| `shape_color` | a colour, or `transparent` | `#000000` |
+| `radius` | corners of `rounded`, 0 to 50 | 20 |
+| `padding` | space around the glyph, -20 to 40 (negative: bigger) | 0 (the glyph's own margin) |
+| `border_width` | a ring along the shape's edge, 0 to 20 | 0 (none) |
+| `border_color` | a colour | `#000000` |
+| `border_gap` | space between the ring and the fill, 0 to 10 | 0 |
+| `background` | a colour, or `transparent`: fills the whole square | transparent; white for a JPEG |
+| `trim` | fit the drawing's own bounds instead of its margin | false |
+| `quality` | jpeg and webp, 50 to 100 (webp 100: lossless) | 90 |
+
+Rules worth knowing:
+
+* **Colours** are `#rrggbb` or `#rgb`, with or without the `#`, in any case. There is no alpha and there are
+  no colour names; `transparent` is accepted for `shape_color` and `background` only.
+* **A glyph on a shape is white** unless `colors` is given, so an outline (`shape_color` `transparent` and a
+  border) needs a glyph colour.
+* **Borders need a shape:** with `shape` `none`, the border parameters are left out.
+* **A JPEG is never transparent:** its background is white unless you set one.
+* **Artwork** takes `format`, `size`, `colors`, `background`, `trim` and `quality` only.
+* Parameters that don't apply, default values given explicitly and other spellings of a colour (`1877F2`,
+  `#1877f2`) don't make a new file: the URL is the same.
+
+## The answer and its URL
+
+`Mailcheck::iconUrl()` returns the URL. `Mailcheck::icon()` returns the whole answer:
+
+```php
+$icon = Mailcheck::icon('mdiMapMarker', ['format' => 'svg', 'shape' => 'circle', 'shape_color' => '#ea580c']);
+
+$icon['url'];      // https://icons.weanswer.it/icons/dd/mdiMapMarker-ddaee4fcb6bc85beb203955cab038d28.svg
+$icon['format'];   // "svg"
+$icon['width'];    // 64
+$icon['height'];   // 64 (artwork: in the drawing's proportions)
+$icon['bytes'];    // 500
+$icon['hash'];     // the 32 characters in the file name
+$icon['cached'];   // true: the Mail Checker had made it before (the same URL)
+```
+
+* The URL is `https://icons.weanswer.it/icons/<first two characters of the hash>/<icon>-<hash>.<png|svg|jpg|webp>`.
+  The hash covers the icon, its drawing and the parameters, so a URL always shows the same picture: if an
+  icon's drawing is replaced later, new calls get a new URL and the old one keeps the old drawing.
+* The files are public (no token) and either Mail Checker worker serves them.
+* URLs are also kept in your default cache for 30 days (`MAILCHECKER_ICONS_CACHE_MINUTES`, 0 = off), so an icon
+  is asked for once; the order of the options doesn't matter. Storing the URL yourself (a column, a config
+  value, the email template) is fine too.
+
+## Finding icons
+
+```php
+$page = Mailcheck::icons(['search' => 'email', 'per_page' => 20]);
+
+$page['total'];   // how many match
+$page['data'];    // [['slug' => 'mdiEmailOutline', 'name' => 'Email outline', 'kind' => 'glyph', 'collection' => 'mdi',
+                  //   'brand' => false, 'slots' => 1, 'default_colors' => ['#000000'], 'aspect' => 1.0,
+                  //   'tags' => '…', 'own' => false], …]
+```
+
+| Filter | |
+|---|---|
+| `search` | words that must all be in the slug, name or tags |
+| `collection` | `custom` (the WeAnswer set), `mdi` (Material Design Icons), `uploaded` (yours) |
+| `kind` | `glyph` (one colour, takes shapes) or `artwork` |
+| `brand` | `true`: logos of companies and products only |
+| `own` | `true`: only the ones your application uploaded |
+| `page`, `per_page` | 100 a page by default, at most 500 |
+
+`slots` is how many colours the icon takes, `default_colors` what they are when you give none, and `aspect`
+its width divided by its height. Your own icons come first, then the rest by slug.
+
+**The WeAnswer set** (collection `custom`):
+
+* glyphs: `facebook`, `fb-alt`, `instagram`, `linkedin`, `li-alt`, `x`, `twitter`, `tw-alt`, `youtube`, `yt-alt`,
+  `tiktok`, `pinterest`, `wa` (WhatsApp), `mail`, `website`, `web-alt`, `link`, `forward`, `coins`, `debt`,
+  `gross-assets`, `policies-benefits`;
+* artwork: `wai` (the WeAnswer logo), `sep1` to `sep5`, `sep10`, `sep11`, `headersep`, and the badges
+  `lwat-1-…` to `lwat-4-…`, each as `-full`, `-circled` and `-stroke`.
+
+## Your own icons
+
+With the token ability `icons:manage`:
+
+```php
+$answer = Mailcheck::uploadIcon('our-logo', $svg, ['name' => 'Our logo', 'tags' => 'brand logo']);
+
+$answer['created'];    // false: it replaced the icon that had this slug
+$answer['warnings'];   // what was left out of the SVG, e.g. ['script']
+$answer['data'];       // the icon, as in Mailcheck::icons()
+
+$url = Mailcheck::iconUrl('our-logo', ['size' => 200]);
+
+Mailcheck::deleteIcon('our-logo');   // its URLs keep working
+```
+
+* The slug is lower-case letters, digits and hyphens (at most 63 characters, not starting with a hyphen). Your
+  icons go before the shared ones of the same slug, and only your application can draw them.
+* **Colours that can change** are written `#000000` (the first slot), `#000001` (the second), … in the SVG.
+  Or pass `'mono' => true` to make every colour the first slot.
+* `'strip_background' => true` takes off a background shape drawn first in `#000000` (an icon exported on
+  its own circle).
+* `'kind'` is `glyph` or `artwork`. Left out, a roughly square drawing is a glyph and anything else artwork.
+* Scripts, images, text, filters and links to other documents are left out of the SVG; `warnings` lists them.
+* Replacing an icon doesn't change URLs already made: they keep their drawing.
+* Limits: 200 KB per SVG, 500 icons per application.
+
+## Errors and limits
+
+| Status | When |
+|---|---|
+| 422 | an unknown icon, a bad parameter, an SVG that can't be used, the 501st icon |
+| 403 | the token doesn't have `icons:render` (or `icons:manage` for uploads) |
+| 404 | `deleteIcon()` of a slug your application doesn't have |
+| 429 | over the application's per-minute limit (retried by the client) |
+| 503 | no worker can draw icons right now; `isRetryable()` is true |
+
+All throw `MailcheckerTools\Client\MailcheckApiException` (`status`, `errors`). Calls count towards the
+application's per-minute limit; a URL answered from your cache makes no call, and fetching the image files
+is not limited.
+
+## Command line
+
+```bash
+php artisan mailchecker:icon facebook --shape=circle --shape-color=1877f2 --size=48
+```
+
+```
+  URL ........ https://icons.weanswer.it/icons/52/facebook-52748e08befbde80b0cb2adcf4072b00.png
+  File ....... png, 48 × 48, 557 bytes
+  Made ....... before (the same URL as then)
+```
+
+Options: `--format=`, `--size=`, `--color=` (once per colour slot), `--shape=`, `--shape-color=`, `--radius=`,
+`--padding=`, `--border-width=`, `--border-color=`, `--border-gap=`, `--background=`, `--trim`, `--quality=`.
+
+## In your tests
+
+`Mailcheck::fake()` answers icon calls without HTTP: see [Testing](testing.md#icons).
