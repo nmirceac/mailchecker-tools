@@ -8,6 +8,7 @@ canned results you can override, and assertions say what your code asked for.
 * [Phone numbers](#phone-numbers)
 * [Exchange rates](#exchange-rates)
 * [Icons](#icons)
+* [Short links](#short-links)
 * [Webhooks](#webhooks)
 * [Assertions](#assertions)
 
@@ -141,6 +142,37 @@ $fake->assertIconUploaded('our-logo');
 * `uploadIcon()` checks the slug and that the text is an SVG (422 otherwise); `deleteIcon()` of an unknown slug
   throws a 404.
 
+## Short links
+
+Links are made on `https://short.example.test` (`FakeMailcheckClient::SHORT_URL`) and follow the Mail
+Checker's rules: the same URL and reference give the same link (`existing` true from the second time, the
+later end date kept), `unique` a new one each time. Override fields per destination URL, or throw:
+
+```php
+$fake = Mailcheck::fake()->withLinks([
+    'https://example.com/offer' => ['short_url' => 'https://rw2.ro/Bc7dFgH', 'clicks' => 4, 'stats' => ['clicks' => 4, 'human_clicks' => 3]],
+    '*' => new \MailcheckerTools\Client\MailcheckApiException('Short links are not set up on this server.', 503),
+]);
+
+$fake->assertShortened('https://example.com/offer');
+$fake->assertShortened(fn (string $url, ?string $reference, array $request) => $reference === 'sms-42' && ! $request['unique']);
+$fake->assertNothingShortened();
+```
+
+* A link's code is worked out from the URL and the reference, so `Mailcheck::shortUrl('https://example.com/a')`
+  is the same short URL in every test run (`unique` links get other codes).
+* A URL that doesn't start with `http://` or `https://`, has a user name or password, is over 2,048
+  characters or points at the service (`short.example.test`, `rw2.ro`, the WeAnswer workers), a reference over
+  100 characters and an end date that isn't in the future throw a 422, with the Mail Checker's messages
+  ("The URL must start with http:// or https://.", …); `shortenMany()` then makes nothing, with the errors
+  keyed `items.N.url`. `updateLink()` checks the same way: a `url` as for a new link, an `expires_at` in the
+  future or null, a `disabled` that is `true` or `false`.
+* `link($code)` answers with `stats` without clicks and a row per day of the period; `stats` given to
+  `withLinks()` are merged into it. A link is `expired` once its end date has passed (travel in time to see
+  it) and `disabled` after `updateLink($code, ['disabled' => true])`.
+* `links()` filters and pages like the Mail Checker; `link()`, `updateLink()` and `deleteLink()` of an unknown
+  code throw a 404. The links are in `$fake->links`, by code.
+
 ## Webhooks
 
 `Mailcheck::webhook()` answers with the secret `whsec_fake` and the two event types, `updateWebhook()` keeps
@@ -171,8 +203,9 @@ $this->call('POST', '/mailchecker/webhook', [], [], [], [
 | `assertPhoneChecked($number)`, `assertNoPhoneChecks()` | the number and the country |
 | `assertExchangeRateRequested('USD/ZAR')`, `assertNoExchangeRateRequests()` | the pair, as `"FROM/TO"` |
 | `assertIconRendered($icon)`, `assertNoIconRenders()`, `assertIconUploaded($slug)` | the icon and its options |
+| `assertShortened($url)`, `assertNothingShortened()` | the URL, the reference and the request (`url`, `reference`, `expires_at`, `unique`) |
 
 * Each takes a value or a callback, and a second argument for how many times: `$fake->assertChecked('a@example.com', 2)`.
   Without a first argument it asserts that anything at all was asked.
 * What was asked is also there to read: `$fake->checks`, `$fake->batches`, `$fake->geoipLookups`,
-  `$fake->phoneChecks`, `$fake->exchangeRateRequests`, `$fake->iconRenders`.
+  `$fake->phoneChecks`, `$fake->exchangeRateRequests`, `$fake->iconRenders`, `$fake->shortened`.

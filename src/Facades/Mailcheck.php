@@ -23,6 +23,13 @@ use MailcheckerTools\Testing\FakeMailcheckClient;
  * @method static array{data: list<array<string, mixed>>, total: int, page: int, per_page: int} icons(array<string, mixed> $filters = [])
  * @method static array{data: array<string, mixed>, created: bool, warnings: list<string>} uploadIcon(string $slug, string $svg, array<string, mixed> $options = [])
  * @method static void deleteIcon(string $slug)
+ * @method static string shortUrl(string $url, ?string $reference = null, \DateTimeInterface|string|null $expiresAt = null, bool $unique = false)
+ * @method static array<string, mixed> shorten(string $url, ?string $reference = null, \DateTimeInterface|string|null $expiresAt = null, bool $unique = false)
+ * @method static list<array<string, mixed>> shortenMany(array<array-key, string|array{url: string, reference?: string|int|null, expires_at?: \DateTimeInterface|string|null, unique?: bool}> $items)
+ * @method static array{data: list<array<string, mixed>>, total: int, page: int, per_page: int} links(array<string, mixed> $filters = [])
+ * @method static array<string, mixed> link(string $code, int $days = 30)
+ * @method static array<string, mixed> updateLink(string $code, array{url?: string, expires_at?: \DateTimeInterface|string|null, disabled?: bool} $changes)
+ * @method static void deleteLink(string $code)
  *
  * @see MailcheckClient
  */
@@ -36,6 +43,7 @@ class Mailcheck extends Facade
      *     Mailcheck::fake()->withPhones(['082 123 4567' => ['network' => ['current' => 'Cell C', 'ported' => true]]]);
      *     Mailcheck::fake()->withExchangeRates(['USD/ZAR' => 18.2]);
      *     Mailcheck::fake()->withIcons(['facebook' => ['url' => 'https://cdn.example/fb.png']]);
+     *     Mailcheck::fake()->withLinks(['https://example.com/offer' => ['short_url' => 'https://rw2.ro/Bc7dFgH']]);
      *
      * @param  array<string, string|array<string, mixed>>  $results  email (or "*") => valid|invalid|unknown, or ['result' => …, 'disposable' => true, …]
      */

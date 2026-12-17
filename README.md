@@ -3,7 +3,7 @@
 Laravel client for the **WeAnswer Mail Checker** (API v2): check whether email addresses exist,
 synchronously, asynchronously or in batches, receive the results as signed webhooks, keep them in
 your own table, and validate form input. Also look up the location of IP addresses, check phone numbers,
-get currency exchange rates and draw icons as permanent image URLs.
+get currency exchange rates, draw icons as permanent image URLs and make short links that count their clicks.
 
 * `Mailcheck::check()`: one typed client for the API (retries are safe: every check carries a reference)
 * `EmailCheck` model + `mailchecker_checks` table, kept up to date by webhooks
@@ -13,7 +13,8 @@ get currency exchange rates and draw icons as permanent image URLs.
 * `Mailcheck::phone()`: whether a phone number is valid, its formats, country, type and network (for South African numbers, the network serving it now and whether it was ported)
 * `Mailcheck::exchangeRate()` and `Mailcheck::convert()`: daily exchange rates (AUD, CAD, CHF, EUR, GBP, JPY, RON, SEK, USD, ZAR)
 * `Mailcheck::iconUrl()`: an icon (social logos, about 7,500 in all, or your own SVGs) recoloured, alone or on a circle, square or rounded square, as a png, svg, jpeg or webp file with a permanent URL
-* `mailchecker:setup`, `mailchecker:check`, `mailchecker:sync`, `mailchecker:geoip`, `mailchecker:phone`, `mailchecker:forex` and `mailchecker:icon` commands
+* `Mailcheck::shortUrl()`: a short link (`https://rw2.ro/Bc7dFgH`) to any URL, with a QR code and click statistics (people and programs apart, days, countries, devices)
+* `mailchecker:setup`, `mailchecker:check`, `mailchecker:sync`, `mailchecker:geoip`, `mailchecker:phone`, `mailchecker:forex`, `mailchecker:icon` and `mailchecker:shorten` commands
 * `Mailcheck::fake()` for your tests
 
 PHP 8.1+, Laravel 10, 11, 12 and 13.
@@ -33,6 +34,7 @@ errors and how to test.
 | [Phone numbers](docs/phone.md) | validity, formats, country, type, network and porting |
 | [Exchange rates](docs/exchange-rates.md) | daily rates between ten currencies, today or any past day |
 | [Icons](docs/icons.md) | **a gallery of examples with the images they produce**, every parameter, your own icons |
+| [Short links](docs/links.md) | making links, one per recipient, QR codes, click statistics, changing and deleting |
 | [Configuration](docs/configuration.md) | token abilities, servers and failover, timeouts, limits, errors, every setting and command |
 | [Testing your app](docs/testing.md) | `Mailcheck::fake()` for every feature |
 
@@ -47,7 +49,8 @@ php artisan migrate
 
 Ask for an application and a token in the Mail Checker portal (**Applications → API**), with the
 abilities `checks:run`, `checks:read` and `webhook:manage` (and `geoip:lookup` for GeoIP, `phone:check` for
-phone numbers, `forex:read` for exchange rates, `icons:render` for icons and `icons:manage` to upload your own), then:
+phone numbers, `forex:read` for exchange rates, `icons:render` for icons and `icons:manage` to upload your own,
+`links:create` and `links:read` for short links and `links:manage` to change and delete them), then:
 
 ```dotenv
 MAILCHECKER_API_TOKEN=12|mc_…
@@ -217,6 +220,28 @@ it for good. Each image below is served by `icons.weanswer.it` and was made by t
 
 More: [the gallery, every parameter, finding icons, your own icons](docs/icons.md).
 
+## Short links
+
+```php
+$short = Mailcheck::shortUrl('https://example.com/offer?id=1');     // "https://rw2.ro/Bc7dFgH"
+$short = Mailcheck::shortUrl($url, reference: 'sms-42', expiresAt: now()->addMonth());
+
+$link = Mailcheck::shorten($url, 'sms-42');     // the whole link
+$link['code'];                                  // "Bc7dFgH"
+$link['qr']['svg'];                             // "https://rw2.ro/qr/Bc7dFgH.svg": its QR code
+
+$stats = Mailcheck::link($link['code'])['stats'];   // the last 30 days
+$stats['human_clicks'];                             // clicks by people (link previews, mail scanners and crawlers left out)
+$stats['days']; $stats['countries']; $stats['devices'];
+```
+
+The short URL redirects to yours and counts each click. The same URL and reference always give the same link,
+so asking again is safe; `unique: true` makes a new one every time. `Mailcheck::shortenMany()` makes up to 100
+per call, `links()` lists them, `updateLink()` and `deleteLink()` change and remove them.
+From the command line: `php artisan mailchecker:shorten "https://example.com/offer?id=1" [--reference=sms-42]`.
+
+More: [references and unique links, QR codes, every statistic, changing and deleting](docs/links.md).
+
 ## Testing your app
 
 ```php
@@ -229,8 +254,8 @@ $fake = Mailcheck::fake(['gone@example.com' => 'invalid', '*' => 'valid']);
 $fake->assertChecked('gone@example.com');
 ```
 
-No HTTP is made. GeoIP, phone numbers, exchange rates and icons are faked too, with `withGeoip()`,
-`withPhones()`, `withExchangeRates()` and `withIcons()` to set answers and an assertion for each.
+No HTTP is made. GeoIP, phone numbers, exchange rates, icons and short links are faked too, with `withGeoip()`,
+`withPhones()`, `withExchangeRates()`, `withIcons()` and `withLinks()` to set answers and an assertion for each.
 
 More: [canned answers and assertions for every feature](docs/testing.md).
 

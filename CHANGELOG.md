@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.9 (unreleased), pre-release
+
+- Short links. `Mailcheck::shortUrl($url, $reference = null, $expiresAt = null, $unique = false)` returns a short URL on `rw2.ro` that redirects to `$url` and counts each click; `Mailcheck::shorten()` takes the same arguments and returns the whole link (`code`, `short_url`, `url`, `reference`, `state`, `expires_at`, `clicks`, `human_clicks`, `qr.svg`, `qr.png`, `existing`) (`POST /api/v2/links`, token ability `links:create`). The same URL and reference always give the same link (`existing` true, and the later end date kept), so nothing is cached locally; `unique: true` makes a new link every time.
+- `Mailcheck::shortenMany($items)`: many links at once, in the order given (`POST /api/v2/links/batch`, in calls of 100; a call makes nothing unless every item in it is valid, and the errors are keyed by the position in your list).
+- `Mailcheck::links($filters)` lists the application's links (`reference`, `search`, `state`, `page`, `per_page`) and `Mailcheck::link($code, $days = 30)` returns one with its `stats`: clicks, clicks by people, unique visitors, per day, country, referrer, device, system, browser, program and source (link or QR code) (`GET /api/v2/links`, `GET /api/v2/links/{code}`, token ability `links:read`).
+- `Mailcheck::updateLink($code, $changes)` (`url`, `expires_at`, `disabled`) and `deleteLink($code)` (`PATCH` and `DELETE /api/v2/links/{code}`, token ability `links:manage`).
+- `mailchecker:shorten {url} {--reference=} {--expires=} {--unique}` command.
+- `Mailcheck::fake()` makes links too (on `https://short.example.test`, the same code for the same URL and reference in every run): `withLinks([...])`, `assertShortened()`, `assertNothingShortened()`.
+- Docs: `docs/links.md`.
+
 ## 0.0.8 (unreleased), pre-release
 
 - Icons: the platform's library has a new collection, `social` (the 13 logos with `mail`, `website`, `web-alt` and `link`: `Mailcheck::icons(['collection' => 'social'])`), and no longer has the WeAnswer logo (`wai`), the `lwat-*` badges and the separators `sep1`–`sep5`, `sep10`, `sep11` (URLs already made from them keep working). `Mailcheck::fake()` follows: its social icons report `social`, and its one artwork icon is `headersep` (was `sep1`).

@@ -30,6 +30,9 @@ MAILCHECKER_API_TOKEN=12|mc_…
 | `forex:read` | [exchange rates](exchange-rates.md) |
 | `icons:render` | drawing and listing [icons](icons.md) |
 | `icons:manage` | uploading your own icons |
+| `links:create` | making [short links](links.md) |
+| `links:read` | listing links and reading their clicks |
+| `links:manage` | changing and deleting links |
 
 A call without its ability fails with status 403. The token works on every worker.
 
@@ -82,7 +85,8 @@ both accept the connection and then hang.
 ## Limits
 
 * Each application has a per-minute limit, 600 unless changed in the portal. Every call counts, whatever it
-  is for; checks also count addresses (a batch of 100 uses 100). The count is shared by the workers.
+  is for; checks also count addresses (a batch of 100 uses 100), while a batch of 100 short links is one call.
+  The count is shared by the workers.
 * Over it, the answer is 429 with `Retry-After`. The client retries a few times with a short wait; a job that
   still fails is retried by your queue.
 * Answers kept in your cache (GeoIP, exchange rates, icon URLs, the validation rule) make no call.
@@ -109,7 +113,7 @@ try {
 | 0 | no worker could be reached ("Could not reach the Mail Checker: …") |
 | 401 | no token, or one that isn't valid |
 | 403 | the token doesn't have the ability, or the application is suspended |
-| 404 | no such check, or icon of yours |
+| 404 | no such check, or icon or short link of yours |
 | 422 | a value was refused; `errors` says which |
 | 429 | over the per-minute limit |
 | 503 | the Mail Checker can't answer right now (its own source is down and nothing is stored) |
@@ -176,3 +180,4 @@ The caches use your app's default cache store, under keys starting with `mailche
 | `mailchecker:phone {number} [--country=]` | [check a phone number](phone.md#command-line) |
 | `mailchecker:forex {from} {to} [amount] [--date=]` | [show a rate or convert](exchange-rates.md#command-line) |
 | `mailchecker:icon {icon} [--shape=] [--size=] …` | [draw an icon](icons.md#command-line) |
+| `mailchecker:shorten {url} [--reference=] [--expires=] [--unique]` | [make a short link](links.md#command-line) |

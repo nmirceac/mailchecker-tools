@@ -2,7 +2,9 @@
 
 namespace MailcheckerTools\Client;
 
+use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -39,11 +41,21 @@ use Throwable;
  *
  * Exchange rates (exchangeRate()): from, to, date (the UTC day of the rate), rate (how many `to`
  * one `from` buys), cached, stale, fetched_at.
+ *
+ * Short links (shorten(), shortenMany(), links(), link(), updateLink()) carry the platform's link:
+ *   code (7 characters, case-sensitive), short_url (https://rw2.ro/<code>), url (where it goes), reference,
+ *   state (active|expired|disabled), expires_at, created_at, clicks, human_clicks (without programs: link
+ *   previews of chat apps, mail scanners, crawlers, prefetch), last_clicked_at,
+ *   qr {svg, png} (the URLs of a QR code of the link, served while it is active: an SVG, and a PNG 300 px wide,
+ *   600 or 1200 by replacing the number in the URL; opening the URL in the code is counted as a QR scan)
  */
 class MailcheckClient
 {
     /** Addresses per batch call (the platform's limit). */
     public const BATCH_MAX = 100;
+
+    /** Links per shortenMany() call (the platform's limit). */
+    public const LINKS_BATCH_MAX = 100;
 
     /** Seconds a URL that couldn't be reached (or answered 502/503/504) is tried last. */
     public const DOWN_SECONDS = 60;
@@ -460,6 +472,181 @@ class MailcheckClient
     public function deleteIcon(string $slug): void
     {
         $this->request('delete', 'icons/'.rawurlencode($slug));
+    }
+
+    /**
+     * A short URL for $url (token ability links:create), e.g. https://rw2.ro/Bc7dFgH: it redirects to $url and
+     * counts each click. The same URL and reference always give the same link, so asking again is safe and
+     * nothing is kept in your cache; `unique` makes a new link every time (one per recipient, say), also when
+     * the call is retried on another worker after a timeout.
+     *
+     * @param  string|null  $reference  your own id for the link (at most 100 characters), e.g. "sms-42"
+     * @param  DateTimeInterface|string|null  $expiresAt  when the link stops working (in the future; a string
+     *                                                    without a time zone is read as UTC); null: never
+     *
+     * @throws MailcheckApiException 422 for a URL that can't be shortened, 503 when short links aren't set up
+     */
+    public function shortUrl(string $url, ?string $reference = null, DateTimeInterface|string|null $expiresAt = null, bool $unique = false): string
+    {
+        return (string) ($this->shorten($url, $reference, $expiresAt, $unique)['short_url'] ?? '');
+    }
+
+    /**
+     * Like shortUrl(), with the whole link (see the class comment); `existing` is true when the application
+     * already had a link for this URL and reference: that one is returned, and it now ends at the later of the
+     * two dates (never, when this call gives none).
+     *
+     * @param  DateTimeInterface|string|null  $expiresAt  when the link stops working (in the future); null: never
+     * @return array<string, mixed> the link, plus "existing" => bool
+     *
+     * @throws MailcheckApiException 422 for a URL that can't be shortened, 503 when short links aren't set up
+     */
+    public function shorten(string $url, ?string $reference = null, DateTimeInterface|string|null $expiresAt = null, bool $unique = false): array
+    {
+        $response = $this->request('post', 'links', self::linkBody($url, $reference, $expiresAt, $unique));
+
+        return (array) $response->json('data') + ['existing' => (bool) $response->json('meta.existing', $response->status() === 200)];
+    }
+
+    /**
+     * Shorten many URLs (token ability links:create): the links come back in the order given, each with
+     * `existing`. An item is a URL, or an array with the arguments of shorten(). Calls are split into chunks
+     * of 100, and a chunk makes nothing unless every item in it is valid (the 422's errors are keyed
+     * "items.<position in $items>.url").
+     *
+     * @param  array<array-key, string|array{url: string, reference?: string|int|null, expires_at?: DateTimeInterface|string|null, unique?: bool}>  $items
+     * @return list<array<string, mixed>>
+     *
+     * @throws MailcheckApiException 422 when an item can't be shortened, 503 when short links aren't set up
+     */
+    public function shortenMany(array $items): array
+    {
+        $links = [];
+        foreach (array_chunk(self::linkBodies($items), self::LINKS_BATCH_MAX) as $chunkNo => $chunk) {
+            try {
+                $response = $this->request('post', 'links/batch', ['items' => $chunk]);
+            } catch (MailcheckApiException $e) {
+                throw $chunkNo === 0 ? $e : self::itemErrorsFrom($e, $chunkNo * self::LINKS_BATCH_MAX);
+            }
+            foreach ((array) $response->json('data') as $link) {
+                $links[] = (array) $link;
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * The application's links, newest first (token ability links:read).
+     *
+     * @param  array{reference?: string|null, search?: string|null, state?: string|null, page?: int|null, per_page?: int|null}  $filters  reference: exactly this one; search: text in the destination; state: active, expired or disabled; null: no filter
+     * @return array{data: list<array<string, mixed>>, total: int, page: int, per_page: int}
+     */
+    public function links(array $filters = []): array
+    {
+        $response = $this->request('get', 'links', array_filter($filters, fn ($v) => $v !== null && $v !== ''));
+
+        return [
+            'data' => array_values((array) $response->json('data')),
+            'total' => (int) $response->json('meta.total', 0),
+            'page' => (int) $response->json('meta.page', 1),
+            'per_page' => (int) $response->json('meta.per_page', 100),
+        ];
+    }
+
+    /**
+     * One link with its clicks over the last $days days (1 to 365; token ability links:read), in `stats`:
+     * period_days, clicks, human_clicks, unique_visitors, days (one row per day: day, clicks, human_clicks),
+     * countries (country, name, clicks, human_clicks), and referrers, devices, systems, browsers, bots and
+     * sources (name, clicks; a source is "Link" or "QR code").
+     *
+     * @return array<string, mixed>
+     *
+     * @throws MailcheckApiException 404 when the application has no link with this code
+     */
+    public function link(string $code, int $days = 30): array
+    {
+        return (array) $this->request('get', 'links/'.rawurlencode(trim($code)), ['days' => $days])->json('data');
+    }
+
+    /**
+     * Change a link (token ability links:manage): where it goes (`url`, as for a new link), when it ends
+     * (`expires_at`: a date in the future; null: never) or whether it works (`disabled`). Only the keys given
+     * are changed.
+     *
+     * @param  array{url?: string, expires_at?: DateTimeInterface|string|null, disabled?: bool}  $changes
+     * @return array<string, mixed> the link
+     *
+     * @throws MailcheckApiException 404 when the application has no link with this code, 422 for a bad value
+     */
+    public function updateLink(string $code, array $changes): array
+    {
+        if (array_key_exists('expires_at', $changes)) {
+            $changes['expires_at'] = self::linkDate($changes['expires_at']);
+        }
+
+        return (array) $this->request('patch', 'links/'.rawurlencode(trim($code)), $changes)->json('data');
+    }
+
+    /**
+     * Delete a link (token ability links:manage): its short URL stops working for good.
+     *
+     * @throws MailcheckApiException 404 when the application has no link with this code
+     */
+    public function deleteLink(string $code): void
+    {
+        $this->request('delete', 'links/'.rawurlencode(trim($code)));
+    }
+
+    /**
+     * What POST links takes for one link: optional fields are left out when not given.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function linkBody(string $url, ?string $reference = null, DateTimeInterface|string|null $expiresAt = null, bool $unique = false): array
+    {
+        return array_filter([
+            'url' => trim($url),
+            'reference' => blank($reference) ? null : $reference,
+            'expires_at' => self::linkDate($expiresAt),
+            'unique' => $unique ?: null,
+        ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * The items of shortenMany(), each as POST links/batch takes it.
+     *
+     * @param  array<array-key, string|array{url: string, reference?: string|int|null, expires_at?: DateTimeInterface|string|null, unique?: bool}>  $items
+     * @return list<array<string, mixed>>
+     */
+    protected static function linkBodies(array $items): array
+    {
+        return array_values(array_map(fn ($item) => is_array($item)
+            ? self::linkBody((string) $item['url'], isset($item['reference']) ? (string) $item['reference'] : null, $item['expires_at'] ?? null, (bool) ($item['unique'] ?? false))
+            : self::linkBody((string) $item), $items));
+    }
+
+    /** A date as the API takes it: an object in UTC ("2027-01-31T20:00:00Z"), a string as written. */
+    protected static function linkDate(DateTimeInterface|string|null $date): ?string
+    {
+        if ($date instanceof DateTimeInterface) {
+            return DateTimeImmutable::createFromInterface($date)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+        }
+
+        return blank($date) ? null : trim((string) $date);
+    }
+
+    /** The same error, with "items.N" counted from the start of the list instead of the start of its chunk. */
+    protected static function itemErrorsFrom(MailcheckApiException $e, int $offset): MailcheckApiException
+    {
+        $shift = fn (string $text): string => (string) preg_replace_callback('/\bitems\.(\d+)\b/', fn (array $m) => 'items.'.((int) $m[1] + $offset), $text);
+
+        $errors = [];
+        foreach ($e->errors as $field => $messages) {
+            $errors[$shift((string) $field)] = array_map($shift, $messages);
+        }
+
+        return new MailcheckApiException($shift($e->getMessage()), $e->status, $errors, $e);
     }
 
     /**

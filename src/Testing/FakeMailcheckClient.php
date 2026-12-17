@@ -4,6 +4,7 @@ namespace MailcheckerTools\Testing;
 
 use Closure;
 use DateTimeInterface;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use MailcheckerTools\Client\MailcheckApiException;
 use MailcheckerTools\Client\MailcheckClient;
@@ -76,6 +77,21 @@ class FakeMailcheckClient extends MailcheckClient
         'mdiAccount' => ['Account', 'glyph', 'mdi', false], 'mdiEmailOutline' => ['Email outline', 'glyph', 'mdi', false],
         'headersep' => ['Header separator', 'artwork', 'custom', false],
     ];
+
+    /** @var array<string, array<string, mixed>|Throwable> link answers by destination URL ('*' for the rest): fields to override, or thrown */
+    public array $linkAnswers = [];
+
+    /** @var list<array{url: string, reference: string|null, expires_at: string|null, unique: bool}> links asked for, in order */
+    public array $shortened = [];
+
+    /** @var array<string, array<string, mixed>> the application's links, by code, in the order they were made */
+    public array $links = [];
+
+    /** @var array<string, true> the codes of the links made with `unique` (never returned for another request) */
+    private array $uniqueLinks = [];
+
+    /** Where the fake's short URLs live (the platform's: https://rw2.ro). */
+    public const SHORT_URL = 'https://short.example.test';
 
     /** @var list<string> exchange rates asked for, as "FROM/TO", in order */
     public array $exchangeRateRequests = [];
@@ -639,5 +655,291 @@ class FakeMailcheckClient extends MailcheckClient
     public function assertIconUploaded(string $slug): void
     {
         Assert::assertArrayHasKey($slug, $this->ownIcons, "The icon {$slug} was not uploaded.");
+    }
+
+    /**
+     * Canned link answers by destination URL ('*' for the rest): fields of the link to override (also `stats`,
+     * merged into what link() answers), or a Throwable to throw.
+     *
+     *     Mailcheck::fake()->withLinks(['https://example.com/offer' => ['short_url' => 'https://rw2.ro/Bc7dFgH', 'clicks' => 4]]);
+     *
+     * @param  array<string, array<string, mixed>|Throwable>  $answers
+     */
+    public function withLinks(array $answers): static
+    {
+        foreach ($answers as $url => $answer) {
+            $this->linkAnswers[trim((string) $url)] = $answer;
+        }
+
+        return $this;
+    }
+
+    /**
+     * A link on SHORT_URL, as the platform makes them: the same URL and reference give the same link
+     * (`existing` true from the second time, and the later end date kept), `unique` a new one each time. The
+     * code is worked out from the URL and the reference, so it is the same in every test run. A URL that isn't
+     * http(s), has a user or password, is over 2,048 characters or points at the service (SHORT_URL, rw2.ro,
+     * the WeAnswer workers), a reference over 100 characters and an end date that isn't in the future: 422,
+     * with the platform's messages.
+     */
+    public function shorten(string $url, ?string $reference = null, DateTimeInterface|string|null $expiresAt = null, bool $unique = false): array
+    {
+        $item = self::linkBody($url, $reference, $expiresAt, $unique);
+        $this->shortened[] = $request = self::linkRequest($item);
+
+        $answer = $this->linkAnswers[$item['url']] ?? $this->linkAnswers['*'] ?? [];
+        if ($answer instanceof Throwable) {
+            throw $answer;
+        }
+        if (($errors = self::linkErrors($item)) !== []) {
+            throw new MailcheckApiException(array_values($errors)[0][0], 422, $errors);
+        }
+
+        return $this->makeLink($request, $answer);
+    }
+
+    public function shortenMany(array $items): array
+    {
+        $items = self::linkBodies($items);
+
+        // As on the platform: nothing is made unless every item is valid.
+        $errors = [];
+        foreach ($items as $index => $item) {
+            $this->shortened[] = self::linkRequest($item);
+            foreach (self::linkErrors($item) as $field => $messages) {
+                $errors["items.{$index}.{$field}"] = $messages;
+            }
+        }
+        foreach ($items as $item) {
+            if (($answer = $this->linkAnswers[$item['url']] ?? $this->linkAnswers['*'] ?? []) instanceof Throwable) {
+                throw $answer;
+            }
+        }
+        if ($errors !== []) {
+            throw new MailcheckApiException(array_values($errors)[0][0], 422, $errors);
+        }
+
+        return array_map(fn (array $item) => $this->makeLink(self::linkRequest($item), (array) ($this->linkAnswers[$item['url']] ?? $this->linkAnswers['*'] ?? [])), $items);
+    }
+
+    public function links(array $filters = []): array
+    {
+        $search = strtolower(trim((string) ($filters['search'] ?? '')));
+        $links = array_values(array_filter(
+            array_map(fn (string|int $code) => $this->linkResource((string) $code), array_reverse(array_keys($this->links))),
+            fn (array $link) => ($search === '' || str_contains(strtolower((string) $link['url']), $search))
+                && (blank($filters['reference'] ?? null) || $link['reference'] === (string) $filters['reference'])
+                && (blank($filters['state'] ?? null) || $link['state'] === $filters['state']),
+        ));
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = max(1, (int) ($filters['per_page'] ?? 100));
+
+        return ['data' => array_slice($links, ($page - 1) * $perPage, $perPage), 'total' => count($links), 'page' => $page, 'per_page' => $perPage];
+    }
+
+    /**
+     * The link with `stats` for the period: no clicks, and a row per day (the oldest first), unless
+     * withLinks() gave the link `stats` of its own.
+     */
+    public function link(string $code, int $days = 30): array
+    {
+        $code = trim($code);
+        if (! isset($this->links[$code])) {
+            throw new MailcheckApiException('The application has no link with this code.', 404);
+        }
+        if ($days < 1 || $days > 365) {
+            throw new MailcheckApiException('The days field must be between 1 and 365.', 422, ['days' => ['The days field must be between 1 and 365.']]);
+        }
+
+        $today = now()->utc()->startOfDay();
+        $rows = [];
+        for ($ago = $days - 1; $ago >= 0; $ago--) {
+            $rows[] = ['day' => $today->copy()->subDays($ago)->toDateString(), 'clicks' => 0, 'human_clicks' => 0];
+        }
+
+        return $this->linkResource($code) + ['stats' => array_merge([
+            'period_days' => $days, 'clicks' => 0, 'human_clicks' => 0, 'unique_visitors' => 0, 'days' => $rows,
+            'countries' => [], 'referrers' => [], 'devices' => [], 'systems' => [], 'browsers' => [], 'bots' => [], 'sources' => [],
+        ], (array) ($this->links[$code]['stats'] ?? []))];
+    }
+
+    public function updateLink(string $code, array $changes): array
+    {
+        $code = trim($code);
+        if (! isset($this->links[$code])) {
+            throw new MailcheckApiException('The application has no link with this code.', 404);
+        }
+
+        // As on the platform: a URL as for a new link, an end date in the future (or null), disabled true or false.
+        $errors = array_key_exists('url', $changes) ? array_intersect_key(self::linkErrors(['url' => trim((string) $changes['url'])]), ['url' => true]) : [];
+        $expires = self::linkDate($changes['expires_at'] ?? null);
+        if ($expires !== null && ! (self::linkTime($expires)?->isFuture() ?? false)) {
+            $errors['expires_at'] = ['The expires at field must be a date in the future.'];
+        }
+        $disabled = $changes['disabled'] ?? null;
+        if (array_key_exists('disabled', $changes) && ! is_bool($disabled)) {
+            $errors['disabled'] = ['The disabled field must be true or false.'];
+        }
+        if ($errors !== []) {
+            throw new MailcheckApiException(array_values($errors)[0][0], 422, $errors);
+        }
+
+        if (array_key_exists('url', $changes)) {
+            $this->links[$code]['url'] = trim((string) $changes['url']);
+        }
+        if (array_key_exists('expires_at', $changes)) {
+            $this->links[$code]['expires_at'] = $expires === null ? null : self::linkTime($expires)?->toIso8601ZuluString();
+        }
+        if (array_key_exists('disabled', $changes)) {
+            $this->links[$code]['state'] = $disabled ? 'disabled' : 'active';
+        }
+
+        return $this->linkResource($code);
+    }
+
+    public function deleteLink(string $code): void
+    {
+        $code = trim($code);
+        if (! isset($this->links[$code])) {
+            throw new MailcheckApiException('The application has no link with this code.', 404);
+        }
+        unset($this->links[$code], $this->uniqueLinks[$code]);
+    }
+
+    /** Assert a URL was shortened ($times times), or that a request matches the callback (url, reference, the request). */
+    public function assertShortened(string|Closure|null $url = null, int $times = 1): void
+    {
+        $matches = array_filter($this->shortened, fn (array $asked) => match (true) {
+            $url === null => true,
+            $url instanceof Closure => (bool) $url($asked['url'], $asked['reference'], $asked),
+            default => $asked['url'] === trim($url),
+        });
+
+        Assert::assertCount($times, $matches, 'Unexpected number of links asked for'.(is_string($url) ? " for {$url}" : '').'.');
+    }
+
+    public function assertNothingShortened(): void
+    {
+        Assert::assertSame([], $this->shortened, 'URLs were shortened unexpectedly.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $item  what linkBody() made
+     * @return array{url: string, reference: string|null, expires_at: string|null, unique: bool}
+     */
+    private static function linkRequest(array $item): array
+    {
+        return [
+            'url' => (string) $item['url'],
+            'reference' => isset($item['reference']) ? (string) $item['reference'] : null,
+            'expires_at' => isset($item['expires_at']) ? (string) $item['expires_at'] : null,
+            'unique' => (bool) ($item['unique'] ?? false),
+        ];
+    }
+
+    /**
+     * What the platform refuses in a link, by field.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<string, list<string>>
+     */
+    private static function linkErrors(array $item): array
+    {
+        $url = (string) ($item['url'] ?? '');
+        $parts = parse_url($url);
+        $host = is_array($parts) ? strtolower((string) ($parts['host'] ?? '')) : '';
+        $errors = [];
+
+        $problem = match (true) {
+            $url === '' => 'The url field is required.',
+            strlen($url) > 2048 => 'The url field must not be greater than 2048 characters.',
+            preg_match('~^https?://~i', $url) !== 1 => 'The URL must start with http:// or https://.',
+            ! is_array($parts) || $host === '' => 'The url field must be a valid URL.',
+            isset($parts['user']) || isset($parts['pass']) => 'The URL must not hold a user name or password.',
+            in_array($host, [parse_url(self::SHORT_URL, PHP_URL_HOST), 'rw2.ro', ...self::DEFAULT_HOSTS], true) => 'The URL points at this service.',
+            default => null,
+        };
+        if ($problem !== null) {
+            $errors['url'] = [$problem];
+        }
+        if (strlen((string) ($item['reference'] ?? '')) > 100) {
+            $errors['reference'] = ['The reference field must not be greater than 100 characters.'];
+        }
+        if (isset($item['expires_at']) && ! (self::linkTime((string) $item['expires_at'])?->isFuture() ?? false)) {
+            $errors['expires_at'] = ['The expires at field must be a date in the future.'];
+        }
+
+        return $errors;
+    }
+
+    private static function linkTime(string $date): ?Carbon
+    {
+        try {
+            return Carbon::parse($date)->utc();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param  array{url: string, reference: string|null, expires_at: string|null, unique: bool}  $request
+     * @param  array<string, mixed>  $answer  fields given to withLinks()
+     * @return array<string, mixed> the link, plus "existing" => bool
+     */
+    private function makeLink(array $request, array $answer): array
+    {
+        $expires = $request['expires_at'] === null ? null : self::linkTime($request['expires_at']);
+
+        foreach ($request['unique'] ? [] : $this->links as $code => $link) {
+            if ($link['url'] === $request['url'] && $link['reference'] === $request['reference'] && ! isset($this->uniqueLinks[$code])) {
+                $current = $link['expires_at'] === null ? null : self::linkTime((string) $link['expires_at']);
+                if ($current !== null && ($expires === null || $expires->gt($current))) {
+                    $this->links[$code]['expires_at'] = $expires?->toIso8601ZuluString();
+                }
+
+                return $this->linkResource((string) $code) + ['existing' => true];
+            }
+        }
+
+        // 7 letters and digits from the URL and the reference; the next ones when the code is taken (unique links).
+        $code = isset($answer['code']) ? (string) $answer['code'] : null;
+        for ($n = 0; $code === null; $n++) {
+            $candidate = substr(strtr(base64_encode(sha1("{$request['url']}\n{$request['reference']}\n{$n}", true)), '+/', 'xy'), 0, 7);
+            $code = isset($this->links[$candidate]) ? null : $candidate;
+        }
+
+        $this->links[$code] = array_merge([
+            'code' => $code,
+            'short_url' => self::SHORT_URL.'/'.$code,
+            'url' => $request['url'],
+            'reference' => $request['reference'],
+            'state' => 'active',
+            'expires_at' => $expires?->toIso8601ZuluString(),
+            'created_at' => now()->utc()->toIso8601ZuluString(),
+            'clicks' => 0,
+            'human_clicks' => 0,
+            'last_clicked_at' => null,
+            'qr' => ['svg' => self::SHORT_URL."/qr/{$code}.svg", 'png' => self::SHORT_URL."/qr/{$code}-300.png"],
+        ], $answer);
+        if ($request['unique']) {
+            $this->uniqueLinks[$code] = true;
+        }
+
+        return $this->linkResource($code) + ['existing' => false];
+    }
+
+    /**
+     * A link as the API shows it: without the fake's `stats`, and expired once its end date has passed.
+     *
+     * @return array<string, mixed>
+     */
+    private function linkResource(string $code): array
+    {
+        $link = array_diff_key($this->links[$code], ['stats' => true]);
+        if ($link['state'] === 'active' && $link['expires_at'] !== null && (self::linkTime((string) $link['expires_at'])?->isPast() ?? false)) {
+            $link['state'] = 'expired';
+        }
+
+        return $link;
     }
 }
