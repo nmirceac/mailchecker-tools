@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.0.9 (unreleased), pre-release
+## 0.0.9 (2026-12-17), pre-release
+
+The first tagged release since 0.0.6: it includes 0.0.7 (phone numbers) and 0.0.8 (icons) below, which have no tags of their own.
 
 - Short links. `Mailcheck::shortUrl($url, $reference = null, $expiresAt = null, $unique = false)` returns a short URL on `rw2.ro` that redirects to `$url` and counts each click; `Mailcheck::shorten()` takes the same arguments and returns the whole link (`code`, `short_url`, `url`, `reference`, `state`, `expires_at`, `clicks`, `human_clicks`, `qr.svg`, `qr.png`, `existing`) (`POST /api/v2/links`, token ability `links:create`). The same URL and reference always give the same link (`existing` true, and the later end date kept), so nothing is cached locally; `unique: true` makes a new link every time.
 - `Mailcheck::shortenMany($items)`: many links at once, in the order given (`POST /api/v2/links/batch`, in calls of 100; a call makes nothing unless every item in it is valid, and the errors are keyed by the position in your list).
@@ -10,7 +12,7 @@
 - `Mailcheck::fake()` makes links too (on `https://short.example.test`, the same code for the same URL and reference in every run): `withLinks([...])`, `assertShortened()`, `assertNothingShortened()`.
 - Docs: `docs/links.md`.
 
-## 0.0.8 (unreleased), pre-release
+## 0.0.8 (2026-12-17, released in 0.0.9), pre-release
 
 - Icons: the platform's library has a new collection, `social` (the 13 logos with `mail`, `website`, `web-alt` and `link`: `Mailcheck::icons(['collection' => 'social'])`), and no longer has the WeAnswer logo (`wai`), the `lwat-*` badges and the separators `sep1`–`sep5`, `sep10`, `sep11` (URLs already made from them keep working). `Mailcheck::fake()` follows: its social icons report `social`, and its one artwork icon is `headersep` (was `sep1`).
 - Docs: a page per feature in `docs/` (checks, webhooks, GeoIP, phone numbers, exchange rates, icons, configuration, testing), with full answers, every option, limits and errors; the README is now the short version. `docs/icons.md` has a gallery of example calls with the images they produce.
@@ -20,7 +22,7 @@
 - `mailchecker:icon {icon} {--format=} {--size=} {--color=*} {--shape=} …` command.
 - `Mailcheck::fake()` draws icons too: `withIcons([...])`, `assertIconRendered()`, `assertNoIconRenders()`, `assertIconUploaded()`.
 
-## 0.0.7 (2026-12-03), pre-release
+## 0.0.7 (2026-12-03, released in 0.0.9), pre-release
 
 - `Mailcheck::phone($number, $country = null)`: whether a phone number is valid, its formats (`e164`, `international`, `national`, `dial`), country, type and the network its range was given to (`POST /api/v2/phone`, token ability `phone:check`). A number without a country code is read as a number of `$country`, else of the application's default country, else South Africa's. An invalid number is an answer (`valid` false, with a `reason`), not an exception; a missing number or an unknown country throws (422). South African numbers also get the network serving them now and whether they were ported, from the number portability database (`network_lookup`: cached, fetched, stale, unavailable or skipped). Phone checks fail over between workers like every other call.
 - `mailchecker:phone {number} {--country=}` command.
