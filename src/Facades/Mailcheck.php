@@ -18,6 +18,11 @@ use MailcheckerTools\Testing\FakeMailcheckClient;
  * @method static array{data: array<string, mixed>, default_country: string, network_lookup: string} phone(string $number, ?string $country = null)
  * @method static array{from: string, to: string, date: string, rate: float, cached: bool, stale: bool, fetched_at: string|null} exchangeRate(string $from, string $to, \DateTimeInterface|string|null $date = null)
  * @method static float convert(float|int $amount, string $from, string $to, \DateTimeInterface|string|null $date = null)
+ * @method static string iconUrl(string $icon, array<string, mixed> $options = [])
+ * @method static array{url: string, format: string, width: int, height: int, bytes: int|null, hash: string, cached: bool} icon(string $icon, array<string, mixed> $options = [])
+ * @method static array{data: list<array<string, mixed>>, total: int, page: int, per_page: int} icons(array<string, mixed> $filters = [])
+ * @method static array{data: array<string, mixed>, created: bool, warnings: list<string>} uploadIcon(string $slug, string $svg, array<string, mixed> $options = [])
+ * @method static void deleteIcon(string $slug)
  *
  * @see MailcheckClient
  */
@@ -30,6 +35,7 @@ class Mailcheck extends Facade
      *     Mailcheck::fake()->withGeoip(['81.196.40.181' => ['city' => 'Deva', 'country_code' => 'RO']]);
      *     Mailcheck::fake()->withPhones(['082 123 4567' => ['network' => ['current' => 'Cell C', 'ported' => true]]]);
      *     Mailcheck::fake()->withExchangeRates(['USD/ZAR' => 18.2]);
+     *     Mailcheck::fake()->withIcons(['facebook' => ['url' => 'https://cdn.example/fb.png']]);
      *
      * @param  array<string, string|array<string, mixed>>  $results  email (or "*") => valid|invalid|unknown, or ['result' => …, 'disposable' => true, …]
      */

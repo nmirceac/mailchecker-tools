@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.8 (unreleased), pre-release
+
+- `Mailcheck::iconUrl($icon, $options = [])` and `Mailcheck::icon()`: an icon recoloured, alone or on a circle, square or rounded square (with a border, padding, background, trim), as a png, svg, jpeg or webp file with a permanent public URL (`POST /api/v2/icons/render`, token ability `icons:render`). The same icon and parameters always give the same URL; URLs are kept in your default cache for 30 days (`MAILCHECKER_ICONS_CACHE_MINUTES`, 0 = off).
+- `Mailcheck::icons($filters)`: the icons an application can draw (`GET /api/v2/icons`): the WeAnswer set, the Material Design Icons and its own.
+- `Mailcheck::uploadIcon($slug, $svg, $options)` and `deleteIcon($slug)`: an application's own icons (`POST /api/v2/icons`, `DELETE /api/v2/icons/{slug}`, token ability `icons:manage`).
+- `mailchecker:icon {icon} {--format=} {--size=} {--color=*} {--shape=} …` command.
+- `Mailcheck::fake()` draws icons too: `withIcons([...])`, `assertIconRendered()`, `assertNoIconRenders()`, `assertIconUploaded()`.
+
 ## 0.0.7 (2026-12-03), pre-release
 
 - `Mailcheck::phone($number, $country = null)`: whether a phone number is valid, its formats (`e164`, `international`, `national`, `dial`), country, type and the network its range was given to (`POST /api/v2/phone`, token ability `phone:check`). A number without a country code is read as a number of `$country`, else of the application's default country, else South Africa's. An invalid number is an answer (`valid` false, with a `reason`), not an exception; a missing number or an unknown country throws (422). South African numbers also get the network serving them now and whether they were ported, from the number portability database (`network_lookup`: cached, fetched, stale, unavailable or skipped). Phone checks fail over between workers like every other call.

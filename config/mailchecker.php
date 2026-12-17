@@ -5,7 +5,7 @@ return [
      * The Mail Checker API. The token is an application token from the portal
      * (Applications → API), with the abilities checks:run, checks:read and webhook:manage
      * (and geoip:lookup for Mailcheck::geoip(), phone:check for Mailcheck::phone(), forex:read for
-     * Mailcheck::exchangeRate()).
+     * Mailcheck::exchangeRate(), icons:render for Mailcheck::icon() and iconUrl(), icons:manage to upload icons).
      */
     'api' => [
         // The Mail Checker workers, separated by commas: ck1.weanswer.it,ck2.weanswer.it (the default when
@@ -103,5 +103,14 @@ return [
         // Also keep rates in your default cache store (0 = off). Today's rate is fetched shortly after
         // 00:00 UTC, so a cached "today" answer can be the previous day's for up to this long after that.
         'cache_minutes' => (int) env('MAILCHECKER_FOREX_CACHE_MINUTES', 60),
+    ],
+
+    /*
+     * Mailcheck::icon() and iconUrl(): icons drawn by the platform, as files with permanent URLs.
+     */
+    'icons' => [
+        // Keep URLs in your default cache store (0 = off): the same icon and parameters always give the same
+        // URL, so an icon is asked for once. An own icon replaced under the same slug gets a new URL only after this.
+        'cache_minutes' => (int) env('MAILCHECKER_ICONS_CACHE_MINUTES', 43200),
     ],
 ];

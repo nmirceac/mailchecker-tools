@@ -74,6 +74,7 @@ class MailcheckClient
         protected int $forexCacheMinutes = 0,
         protected bool $spread = true,
         protected int $connectTimeout = 1,
+        protected int $iconCacheMinutes = 0,
     ) {
         $this->baseUrls = self::apiUrls($hosts);
     }
@@ -353,6 +354,125 @@ class MailcheckClient
             'secret' => (string) ($data['secret'] ?? ''),
             'events' => array_values(array_map('strval', (array) ($data['events'] ?? []))),
         ];
+    }
+
+    /**
+     * The URL of an icon drawn with these parameters (token ability icons:render): a permanent, public png, svg,
+     * jpeg or webp file. The same icon and parameters always give the same URL, so it can go in emails and be
+     * cached for good; it is also kept in your default cache for mailchecker.icons.cache_minutes.
+     *
+     * Parameters, as the API takes them: format (png, svg, jpeg, webp), size (px), colors (one per colour slot,
+     * e.g. ['#ffffff']), shape (none, circle, square, rounded), shape_color (or "transparent"), radius, padding,
+     * border_width, border_color, border_gap (percentages of the size), background, trim, quality.
+     *
+     * @param  array<string, mixed>  $options
+     *
+     * @throws MailcheckApiException 422 for an unknown icon or a bad parameter, 503 when no worker can draw icons
+     */
+    public function iconUrl(string $icon, array $options = []): string
+    {
+        return $this->icon($icon, $options)['url'];
+    }
+
+    /**
+     * Like iconUrl(), with the file's details; `cached` is true when the platform had made it before.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array{url: string, format: string, width: int, height: int, bytes: int|null, hash: string, cached: bool}
+     *
+     * @throws MailcheckApiException 422 for an unknown icon or a bad parameter, 503 when no worker can draw icons
+     */
+    public function icon(string $icon, array $options = []): array
+    {
+        $body = ['icon' => trim($icon)] + $options;
+        $key = 'mailchecker-tools:icon:'.sha1((string) json_encode(self::sortedKeys($body)));
+        if ($this->iconCacheMinutes > 0 && is_array($cached = Cache::get($key))) {
+            /** @var array{url: string, format: string, width: int, height: int, bytes: int|null, hash: string, cached: bool} $cached */
+            return $cached;
+        }
+
+        $response = $this->request('post', 'icons/render', $body);
+        $bytes = $response->json('data.bytes');
+        $result = [
+            'url' => (string) $response->json('data.url'),
+            'format' => (string) $response->json('data.format'),
+            'width' => (int) $response->json('data.width'),
+            'height' => (int) $response->json('data.height'),
+            'bytes' => is_numeric($bytes) ? (int) $bytes : null,
+            'hash' => (string) $response->json('data.hash'),
+            'cached' => (bool) $response->json('meta.cached', false),
+        ];
+
+        if ($this->iconCacheMinutes > 0 && $result['url'] !== '') {
+            Cache::put($key, $result, now()->addMinutes($this->iconCacheMinutes));
+        }
+
+        return $result;
+    }
+
+    /**
+     * The icons the application can draw (token ability icons:render): the shared library (about 7,500: the
+     * WeAnswer set and the Material Design Icons) and its own uploads (`own`), its own first.
+     *
+     * @param  array{search?: string|null, collection?: string|null, kind?: string|null, brand?: bool|null, own?: bool|null, page?: int|null, per_page?: int|null}  $filters  null: no filter
+     * @return array{data: list<array<string, mixed>>, total: int, page: int, per_page: int}
+     */
+    public function icons(array $filters = []): array
+    {
+        $query = array_map(fn ($v) => is_bool($v) ? (int) $v : $v, array_filter($filters, fn ($v) => $v !== null && $v !== ''));
+        $response = $this->request('get', 'icons', $query);
+
+        return [
+            'data' => array_values((array) $response->json('data')),
+            'total' => (int) $response->json('meta.total', 0),
+            'page' => (int) $response->json('meta.page', 1),
+            'per_page' => (int) $response->json('meta.per_page', 100),
+        ];
+    }
+
+    /**
+     * Upload an SVG as one of the application's own icons, or replace the one with this slug (token ability
+     * icons:manage); URLs already made keep their drawing. Colours that can change are written #000000 (the
+     * first), #000001 (the second), …; or pass mono => true. `warnings` lists what was left out (scripts,
+     * images, text, …).
+     *
+     * @param  array{name?: string, tags?: string, mono?: bool, strip_background?: bool, kind?: string}  $options
+     * @return array{data: array<string, mixed>, created: bool, warnings: list<string>}
+     *
+     * @throws MailcheckApiException 422 for a bad slug or an SVG that can't be used
+     */
+    public function uploadIcon(string $slug, string $svg, array $options = []): array
+    {
+        $response = $this->request('post', 'icons', ['slug' => $slug, 'svg' => $svg] + $options);
+
+        return [
+            'data' => (array) $response->json('data'),
+            'created' => (bool) $response->json('meta.created', false),
+            'warnings' => array_values(array_map('strval', (array) $response->json('meta.warnings', []))),
+        ];
+    }
+
+    /**
+     * Delete one of the application's own icons (token ability icons:manage). URLs already made keep working.
+     *
+     * @throws MailcheckApiException 404 when the application has no icon with this slug
+     */
+    public function deleteIcon(string $slug): void
+    {
+        $this->request('delete', 'icons/'.rawurlencode($slug));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $value
+     * @return array<array-key, mixed>
+     */
+    protected static function sortedKeys(array $value): array
+    {
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return array_map(fn ($v) => is_array($v) ? self::sortedKeys($v) : $v, $value);
     }
 
     /**

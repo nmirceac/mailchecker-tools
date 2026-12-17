@@ -2,8 +2,8 @@
 
 Laravel client for the **WeAnswer Mail Checker** (API v2): check whether email addresses exist,
 synchronously, asynchronously or in batches, receive the results as signed webhooks, keep them in
-your own table, and validate form input. Also look up the location of IP addresses, check phone numbers
-and get currency exchange rates.
+your own table, and validate form input. Also look up the location of IP addresses, check phone numbers,
+get currency exchange rates and draw icons as permanent image URLs.
 
 * `Mailcheck::check()`: one typed client for the API (retries are safe: every check carries a reference)
 * `EmailCheck` model + `mailchecker_checks` table, kept up to date by webhooks
@@ -12,7 +12,8 @@ and get currency exchange rates.
 * `Mailcheck::geoip()`: country, city, ISP and ASN of an IPv4 or IPv6 address
 * `Mailcheck::phone()`: whether a phone number is valid, its formats, country, type and network (for South African numbers, the network serving it now and whether it was ported)
 * `Mailcheck::exchangeRate()` and `Mailcheck::convert()`: daily exchange rates (AUD, CAD, CHF, EUR, GBP, JPY, RON, SEK, USD, ZAR)
-* `mailchecker:setup`, `mailchecker:check`, `mailchecker:sync`, `mailchecker:geoip`, `mailchecker:phone` and `mailchecker:forex` commands
+* `Mailcheck::iconUrl()`: an icon (social logos, about 7,500 in all, or your own SVGs) recoloured, alone or on a circle, square or rounded square, as a png, svg, jpeg or webp file with a permanent URL
+* `mailchecker:setup`, `mailchecker:check`, `mailchecker:sync`, `mailchecker:geoip`, `mailchecker:phone`, `mailchecker:forex` and `mailchecker:icon` commands
 * `Mailcheck::fake()` for your tests
 
 PHP 8.1+, Laravel 10, 11, 12 and 13.
@@ -28,7 +29,7 @@ php artisan migrate
 
 Ask for an application and a token in the Mail Checker portal (**Applications → API**), with the
 abilities `checks:run`, `checks:read` and `webhook:manage` (and `geoip:lookup` for GeoIP, `phone:check` for
-phone numbers, `forex:read` for exchange rates), then:
+phone numbers, `forex:read` for exchange rates, `icons:render` for icons and `icons:manage` to upload your own), then:
 
 ```dotenv
 MAILCHECKER_API_TOKEN=12|mc_…
@@ -222,6 +223,58 @@ $usd = Mailcheck::convert(1500, 'ZAR', 'USD');                // 1500 × the rat
 * Requests count towards the application's per-minute limit. Timeout: `MAILCHECKER_FOREX_TIMEOUT` (10 s).
 * From the command line: `php artisan mailchecker:forex ZAR USD 1500 [--date=2025-06-30]`.
 
+## Icons
+
+```php
+use MailcheckerTools\Facades\Mailcheck;
+
+// A white Facebook glyph on a blue circle, 40 px: a permanent, public PNG URL.
+$url = Mailcheck::iconUrl('facebook', ['shape' => 'circle', 'shape_color' => '#1877f2', 'size' => 40]);
+
+// <img src="{{ $url }}" width="20" height="20" alt="Facebook">   (40 px shown at 20: sharp on retina screens)
+
+$icon = Mailcheck::icon('mdiEmailOutline', ['colors' => ['#333333'], 'format' => 'svg']);
+$icon['url'];      // https://icons.weanswer.it/icons/3f/mdiEmailOutline-3f9a….svg
+$icon['width'];    // 64 (also height, format, bytes, hash)
+$icon['cached'];   // true: the Mail Checker had made it before (the same URL)
+```
+
+* The same icon and parameters always give the same URL, and it never stops working: put it in emails and
+  cache it for good. URLs are also kept in your default cache for 30 days (`MAILCHECKER_ICONS_CACHE_MINUTES`,
+  0 = off), so an icon is asked for once.
+* **Icons**: the WeAnswer set (facebook, instagram, linkedin, x, tiktok, youtube, wa, mail, website, …) and the
+  Material Design Icons (`mdiAccount`, `mdiEmailOutline`, … about 7,450), plus your own.
+  `Mailcheck::icons(['search' => 'email'])` lists them (`data`, `total`, `page`, `per_page`; filters `search`,
+  `collection` (custom, mdi, uploaded), `kind` (glyph, artwork), `brand`, `own`, `page`, `per_page`).
+* **Parameters** (all optional; sizes and distances are percentages of the icon's size):
+
+| parameter | values | default |
+|---|---|---|
+| `format` | `png`, `svg`, `jpeg`, `webp` | `png` |
+| `size` | width in pixels, 8 to 1024 | 64 |
+| `colors` | one per colour slot, e.g. `['#ffffff']` (a glyph has one) | black; white on a shape |
+| `shape` | `none`, `circle`, `square`, `rounded` | `none` |
+| `shape_color` | a hex colour, or `transparent` (with a border: an outline) | `#000000` |
+| `radius` | corners of `rounded`, 0 to 50 | 20 |
+| `padding` | space around the glyph, -20 to 40 (negative: bigger) | 0 (the glyph's own margin) |
+| `border_width`, `border_color`, `border_gap` | a ring along the shape's edge, and the space inside it | none |
+| `background` | fills the whole square; a JPEG is white unless set | transparent |
+| `trim` | fit the drawing's own bounds instead of its margin | false |
+| `quality` | jpeg and webp, 50 to 100 (webp 100: lossless) | 90 |
+
+* **Artwork** (the separators, the WeAnswer logo) is drawn as it is, `size` wide in its own proportions; shapes
+  and padding don't apply.
+* **Your own icons** (token ability `icons:manage`): `Mailcheck::uploadIcon('our-logo', $svg, ['name' => 'Our logo'])`
+  adds an SVG (or replaces the one with that slug; URLs already made keep their drawing), and
+  `Mailcheck::deleteIcon('our-logo')` removes it (its URLs keep working). Colours that can change are written
+  `#000000` (the first), `#000001` (the second), …; or pass `'mono' => true` to make every colour the first.
+  `'strip_background' => true` takes off a background shape drawn first in `#000000`. Scripts, images, text,
+  filters and links to other documents are left out (`warnings` lists them). Your icons go before the shared
+  ones of the same slug.
+* An unknown icon or a bad parameter throws a `MailcheckApiException` with status 422; 503 when no worker can
+  draw icons (`isRetryable()` is true).
+* From the command line: `php artisan mailchecker:icon facebook --shape=circle --shape-color=1877f2 --size=40`.
+
 ## Hooks and events
 
 When a check gets its final result (by webhook, `checkNow()` or `mailchecker:sync`):
@@ -358,6 +411,22 @@ $fake = Mailcheck::fake()->withExchangeRates([
 
 $fake->assertExchangeRateRequested('USD/ZAR');
 $fake->assertNoExchangeRateRequests();
+```
+
+Icons get a URL on `https://icons.example.test`, the same for the same parameters, for the common slugs
+(facebook, instagram, linkedin, x, youtube, wa, mail, website, mdiAccount, mdiEmailOutline, sep1) and the icons
+you upload; other slugs throw a 422. Override fields per slug, or throw:
+
+```php
+$fake = Mailcheck::fake()->withIcons([
+    'our-brand' => ['url' => 'https://cdn.example.com/brand.png'],
+    '*' => new \MailcheckerTools\Client\MailcheckApiException('Icons cannot be drawn on this worker right now.', 503),
+]);
+
+$fake->assertIconRendered('facebook');
+$fake->assertIconRendered(fn (string $icon, array $options) => ($options['shape'] ?? null) === 'circle');
+$fake->assertNoIconRenders();
+$fake->assertIconUploaded('our-logo');
 ```
 
 ## Development

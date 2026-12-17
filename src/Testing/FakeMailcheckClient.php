@@ -58,6 +58,25 @@ class FakeMailcheckClient extends MailcheckClient
     /** @var array<string, float|Throwable> exchange rates by "FROM/TO" ('*' for the rest) */
     public array $exchangeRates = [];
 
+    /** @var array<string, array<string, mixed>|Throwable> icon answers by slug ('*' for the rest): fields to override, or thrown */
+    public array $iconAnswers = [];
+
+    /** @var list<array{icon: string, options: array<string, mixed>}> icons drawn, in order */
+    public array $iconRenders = [];
+
+    /** @var array<string, array{svg: string, options: array<string, mixed>}> the application's own icons, by slug */
+    public array $ownIcons = [];
+
+    /** Icons the fake knows (slug => name, kind, collection, logo); the platform's library has about 7,500. */
+    private const ICON_LIBRARY = [
+        'facebook' => ['Facebook', 'glyph', 'custom', true], 'instagram' => ['Instagram', 'glyph', 'custom', true],
+        'linkedin' => ['LinkedIn', 'glyph', 'custom', true], 'x' => ['X', 'glyph', 'custom', true],
+        'youtube' => ['YouTube', 'glyph', 'custom', true], 'wa' => ['WhatsApp', 'glyph', 'custom', true],
+        'mail' => ['Mail', 'glyph', 'custom', false], 'website' => ['Website', 'glyph', 'custom', false],
+        'mdiAccount' => ['Account', 'glyph', 'mdi', false], 'mdiEmailOutline' => ['Email outline', 'glyph', 'mdi', false],
+        'sep1' => ['Separator 1', 'artwork', 'custom', false],
+    ];
+
     /** @var list<string> exchange rates asked for, as "FROM/TO", in order */
     public array $exchangeRateRequests = [];
 
@@ -504,5 +523,121 @@ class FakeMailcheckClient extends MailcheckClient
             'disposable' => (bool) ($spec['disposable'] ?? false),
             'did_you_mean' => isset($spec['did_you_mean']) ? (string) $spec['did_you_mean'] : null,
         ];
+    }
+
+    /**
+     * Canned icon answers by slug ('*' for the rest): fields of the answer to override, or a Throwable to throw.
+     *
+     * @param  array<string, array<string, mixed>|Throwable>  $answers
+     */
+    public function withIcons(array $answers): static
+    {
+        foreach ($answers as $slug => $answer) {
+            $this->iconAnswers[trim((string) $slug)] = $answer;
+        }
+
+        return $this;
+    }
+
+    /**
+     * A URL on https://icons.example.test made from the icon and its parameters (the same ones, the same URL),
+     * for the icons the fake knows (ICON_LIBRARY), uploaded ones and those given to withIcons(); other slugs: 422.
+     */
+    public function icon(string $icon, array $options = []): array
+    {
+        $icon = trim($icon);
+        $this->iconRenders[] = ['icon' => $icon, 'options' => $options];
+
+        $answer = $this->iconAnswers[$icon] ?? $this->iconAnswers['*'] ?? [];
+        if ($answer instanceof Throwable) {
+            throw $answer;
+        }
+        if (! isset(self::ICON_LIBRARY[$icon]) && ! isset($this->ownIcons[$icon]) && ! array_key_exists($icon, $this->iconAnswers)) {
+            $message = 'There is no icon with this slug (see GET /api/v2/icons).';
+            throw new MailcheckApiException($message, 422, ['icon' => [$message]]);
+        }
+
+        $id = fn (string $slug, array $given) => md5((string) json_encode(self::sortedKeys(['icon' => $slug] + $given)));
+        $hash = $id($icon, $options);
+        $format = (string) ($options['format'] ?? 'png');
+        $size = (int) ($options['size'] ?? 64);
+        $before = array_filter(array_slice($this->iconRenders, 0, -1), fn (array $r) => $id($r['icon'], $r['options']) === $hash);
+
+        return array_merge([
+            'url' => 'https://icons.example.test/icons/'.substr($hash, 0, 2).'/'.$icon.'-'.$hash.'.'.($format === 'jpeg' ? 'jpg' : $format),
+            'format' => $format,
+            'width' => $size,
+            'height' => $size,
+            'bytes' => 1024,
+            'hash' => $hash,
+            'cached' => $before !== [],
+        ], $answer);
+    }
+
+    public function icons(array $filters = []): array
+    {
+        $icons = [];
+        foreach ($this->ownIcons as $slug => $own) {
+            $icons[] = ['slug' => $slug, 'name' => (string) ($own['options']['name'] ?? $slug), 'kind' => (string) ($own['options']['kind'] ?? 'glyph'), 'collection' => 'uploaded', 'brand' => false, 'slots' => 1, 'default_colors' => ['#000000'], 'aspect' => 1.0, 'tags' => $own['options']['tags'] ?? null, 'own' => true];
+        }
+        foreach (self::ICON_LIBRARY as $slug => [$name, $kind, $collection, $brand]) {
+            $icons[] = ['slug' => $slug, 'name' => $name, 'kind' => $kind, 'collection' => $collection, 'brand' => $brand, 'slots' => 1, 'default_colors' => ['#000000'], 'aspect' => $kind === 'glyph' ? 1.0 : 16.1, 'tags' => null, 'own' => false];
+        }
+
+        $search = strtolower(trim((string) ($filters['search'] ?? '')));
+        $icons = array_values(array_filter($icons, fn (array $i) => ($search === '' || str_contains(strtolower($i['slug'].' '.$i['name']), $search))
+            && (! isset($filters['kind']) || $i['kind'] === $filters['kind'])
+            && (! isset($filters['collection']) || $i['collection'] === $filters['collection'])
+            && (! isset($filters['brand']) || $i['brand'] === (bool) $filters['brand'])
+            && (empty($filters['own']) || $i['own'])));
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = max(1, (int) ($filters['per_page'] ?? 100));
+
+        return ['data' => array_slice($icons, ($page - 1) * $perPage, $perPage), 'total' => count($icons), 'page' => $page, 'per_page' => $perPage];
+    }
+
+    public function uploadIcon(string $slug, string $svg, array $options = []): array
+    {
+        if (preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $slug) !== 1) {
+            throw new MailcheckApiException('The slug field format is invalid.', 422, ['slug' => ['The slug field format is invalid.']]);
+        }
+        if (! str_contains($svg, '<svg')) {
+            throw new MailcheckApiException('This is not an SVG document.', 422, ['svg' => ['This is not an SVG document.']]);
+        }
+        $created = ! isset($this->ownIcons[$slug]);
+        $this->ownIcons[$slug] = ['svg' => $svg, 'options' => $options];
+        $data = array_values(array_filter($this->icons(['own' => true])['data'], fn (array $icon) => $icon['slug'] === $slug))[0] ?? [];
+
+        return ['data' => $data, 'created' => $created, 'warnings' => str_contains($svg, '<script') ? ['script'] : []];
+    }
+
+    public function deleteIcon(string $slug): void
+    {
+        if (! isset($this->ownIcons[$slug])) {
+            throw new MailcheckApiException('The application has no icon with this slug.', 404);
+        }
+        unset($this->ownIcons[$slug]);
+    }
+
+    /** Assert an icon was drawn ($times times), by slug, or that a request matches the callback (slug, options). */
+    public function assertIconRendered(string|Closure|null $icon = null, int $times = 1): void
+    {
+        $matches = array_filter($this->iconRenders, fn (array $r) => match (true) {
+            $icon === null => true,
+            $icon instanceof Closure => (bool) $icon($r['icon'], $r['options']),
+            default => $r['icon'] === trim($icon),
+        });
+
+        Assert::assertCount($times, $matches, 'Unexpected number of icon renders'.(is_string($icon) ? " for {$icon}" : '').'.');
+    }
+
+    public function assertNoIconRenders(): void
+    {
+        Assert::assertSame([], $this->iconRenders, 'Icons were drawn unexpectedly.');
+    }
+
+    public function assertIconUploaded(string $slug): void
+    {
+        Assert::assertArrayHasKey($slug, $this->ownIcons, "The icon {$slug} was not uploaded.");
     }
 }

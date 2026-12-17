@@ -8,6 +8,7 @@ use MailcheckerTools\Client\MailcheckClient;
 use MailcheckerTools\Commands\CheckCommand;
 use MailcheckerTools\Commands\ForexCommand;
 use MailcheckerTools\Commands\GeoipCommand;
+use MailcheckerTools\Commands\IconCommand;
 use MailcheckerTools\Commands\PhoneCommand;
 use MailcheckerTools\Commands\SetupCommand;
 use MailcheckerTools\Commands\SyncCommand;
@@ -32,6 +33,7 @@ class MailcheckerToolsServiceProvider extends ServiceProvider
             (int) config('mailchecker.forex.cache_minutes', 60),
             spread: (bool) config('mailchecker.api.spread', true),
             connectTimeout: (int) config('mailchecker.api.connect_timeout', 1),
+            iconCacheMinutes: (int) config('mailchecker.icons.cache_minutes', 43200),
         ));
     }
 
@@ -44,7 +46,7 @@ class MailcheckerToolsServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SetupCommand::class, CheckCommand::class, SyncCommand::class, GeoipCommand::class, PhoneCommand::class, ForexCommand::class]);
+            $this->commands([SetupCommand::class, CheckCommand::class, SyncCommand::class, GeoipCommand::class, PhoneCommand::class, ForexCommand::class, IconCommand::class]);
 
             $this->publishes([__DIR__.'/../config/mailchecker.php' => config_path('mailchecker.php')], 'mailchecker-tools-config');
             $this->publishes([__DIR__.'/../stubs/EmailCheck.stub' => app_path('Models/EmailCheck.php')], 'mailchecker-tools-models');
