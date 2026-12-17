@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.11 (unreleased)
+## 0.0.11 (2026-12-17), pre-release
 
 Exchange rates from the ECB and BNR, and monthly averages. Needs the Mail Checker release of 2026-12-17 or later (older ones ignore `source` and `month`).
 
