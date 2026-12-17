@@ -119,7 +119,7 @@ The other defaults, per EUR: 2 AUD, 1.6 CAD, 0.9375 CHF, 200 JPY, 12.5 SEK
 ## Icons
 
 Icons get a URL on `https://icons.example.test`, the same for the same parameters, for the common slugs
-(facebook, instagram, linkedin, x, youtube, wa, mail, website, mdiAccount, mdiEmailOutline, sep1) and the icons
+(facebook, instagram, linkedin, x, youtube, wa, mail, website, mdiAccount, mdiEmailOutline, headersep) and the icons
 you upload; other slugs throw a 422. Override fields per slug, or throw:
 
 ```php

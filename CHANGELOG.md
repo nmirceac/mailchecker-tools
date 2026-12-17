@@ -2,6 +2,7 @@
 
 ## 0.0.8 (unreleased), pre-release
 
+- Icons: the platform's library has a new collection, `social` (the 13 logos with `mail`, `website`, `web-alt` and `link`: `Mailcheck::icons(['collection' => 'social'])`), and no longer has the WeAnswer logo (`wai`), the `lwat-*` badges and the separators `sep1`–`sep5`, `sep10`, `sep11` (URLs already made from them keep working). `Mailcheck::fake()` follows: its social icons report `social`, and its one artwork icon is `headersep` (was `sep1`).
 - Docs: a page per feature in `docs/` (checks, webhooks, GeoIP, phone numbers, exchange rates, icons, configuration, testing), with full answers, every option, limits and errors; the README is now the short version. `docs/icons.md` has a gallery of example calls with the images they produce.
 - `Mailcheck::iconUrl($icon, $options = [])` and `Mailcheck::icon()`: an icon recoloured, alone or on a circle, square or rounded square (with a border, padding, background, trim), as a png, svg, jpeg or webp file with a permanent public URL (`POST /api/v2/icons/render`, token ability `icons:render`). The same icon and parameters always give the same URL; URLs are kept in your default cache for 30 days (`MAILCHECKER_ICONS_CACHE_MINUTES`, 0 = off).
 - `Mailcheck::icons($filters)`: the icons an application can draw (`GET /api/v2/icons`): the WeAnswer set, the Material Design Icons and its own.

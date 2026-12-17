@@ -205,12 +205,11 @@ it for good. Each image below is served by `icons.weanswer.it` and was made by t
 | `Mailcheck::iconUrl('mdiPhone', ['shape' => 'circle', 'shape_color' => 'transparent', 'border_width' => 4, 'border_color' => '#0f766e', 'colors' => ['#0f766e']])` | ![mdiPhone](https://icons.weanswer.it/icons/e9/mdiPhone-e9630b3a654f75aa023fa6ba877ce2ef.png) |
 | `Mailcheck::iconUrl('mdiPhone', ['shape' => 'rounded', 'radius' => 25, 'shape_color' => '#fef3c7', 'border_width' => 5, 'border_color' => '#f59e0b', 'colors' => ['#b45309']])` | ![mdiPhone](https://icons.weanswer.it/icons/22/mdiPhone-225c67d361a5c15053817191e8672b9e.png) |
 | `Mailcheck::iconUrl('mdiStar', ['shape' => 'circle', 'shape_color' => '#7c3aed', 'padding' => -10])` | ![mdiStar](https://icons.weanswer.it/icons/13/mdiStar-1341ed4adecfef25842e5463fec0720c.png) |
-| `Mailcheck::iconUrl('wai', ['size' => 300, 'colors' => ['#2563eb', '#f59e0b']])` | ![wai](https://icons.weanswer.it/icons/ae/wai-ae8b10141b17de5fa74d4b0c46fa1b39.png) |
-| `Mailcheck::iconUrl('sep1', ['size' => 600, 'colors' => ['#2563eb']])` | ![sep1](https://icons.weanswer.it/icons/5b/sep1-5baff06081702bd48ef94380f9d3b341.png) |
+| `Mailcheck::iconUrl('mdiHeart', ['shape' => 'square', 'shape_color' => '#e11d48', 'colors' => ['#ffe4e6'], 'border_width' => 6, 'border_color' => '#9f1239', 'border_gap' => 4, 'size' => 96])` | ![mdiHeart](https://icons.weanswer.it/icons/fb/mdiHeart-fb60a86d4ea8b02bda9a040307c2cee9.png) |
 
-* **Icons**: the WeAnswer set (facebook, instagram, linkedin, x, tiktok, youtube, wa, mail, website, …) and the
-  Material Design Icons (`mdiAccount`, `mdiEmailOutline`, … about 7,450), plus your own SVGs
-  (`Mailcheck::uploadIcon()`). `Mailcheck::icons(['search' => 'email'])` lists them.
+* **Icons**: the social set (facebook, instagram, linkedin, x, tiktok, youtube, wa, mail, website, …: the
+  collection `social`) and the Material Design Icons (`mdiAccount`, `mdiEmailOutline`, … about 7,450), plus
+  your own SVGs (`Mailcheck::uploadIcon()`). `Mailcheck::icons(['search' => 'email'])` lists them.
 * **Parameters**: `format` (png, svg, jpeg, webp), `size`, `colors`, `shape` (circle, square, rounded),
   `shape_color`, `radius`, `padding`, `border_width`, `border_color`, `border_gap`, `background`, `trim`,
   `quality`.

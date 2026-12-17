@@ -69,12 +69,12 @@ class FakeMailcheckClient extends MailcheckClient
 
     /** Icons the fake knows (slug => name, kind, collection, logo); the platform's library has about 7,500. */
     private const ICON_LIBRARY = [
-        'facebook' => ['Facebook', 'glyph', 'custom', true], 'instagram' => ['Instagram', 'glyph', 'custom', true],
-        'linkedin' => ['LinkedIn', 'glyph', 'custom', true], 'x' => ['X', 'glyph', 'custom', true],
-        'youtube' => ['YouTube', 'glyph', 'custom', true], 'wa' => ['WhatsApp', 'glyph', 'custom', true],
-        'mail' => ['Mail', 'glyph', 'custom', false], 'website' => ['Website', 'glyph', 'custom', false],
+        'facebook' => ['Facebook', 'glyph', 'social', true], 'instagram' => ['Instagram', 'glyph', 'social', true],
+        'linkedin' => ['LinkedIn', 'glyph', 'social', true], 'x' => ['X', 'glyph', 'social', true],
+        'youtube' => ['YouTube', 'glyph', 'social', true], 'wa' => ['WhatsApp', 'glyph', 'social', true],
+        'mail' => ['Mail', 'glyph', 'social', false], 'website' => ['Website', 'glyph', 'social', false],
         'mdiAccount' => ['Account', 'glyph', 'mdi', false], 'mdiEmailOutline' => ['Email outline', 'glyph', 'mdi', false],
-        'sep1' => ['Separator 1', 'artwork', 'custom', false],
+        'headersep' => ['Header separator', 'artwork', 'custom', false],
     ];
 
     /** @var list<string> exchange rates asked for, as "FROM/TO", in order */

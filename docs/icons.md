@@ -19,7 +19,7 @@ cache it for good.
 
 * [Gallery](#gallery): [colour and size](#colour-and-size), [shapes](#shapes), [borders and outlines](#borders-and-outlines),
   [padding and trim](#padding-and-trim), [background](#background), [formats](#formats),
-  [Material Design Icons](#material-design-icons), [artwork](#artwork)
+  [Material Design Icons](#material-design-icons)
 * [Parameters](#parameters)
 * [The answer and its URL](#the-answer-and-its-url)
 * [Finding icons](#finding-icons)
@@ -67,6 +67,17 @@ On a shape the glyph is **white** unless you give `colors`; the shape is black u
 | `mdiEmailOutline` | `['shape' => 'circle', 'shape_color' => '#dbeafe', 'colors' => ['#2563eb']]` | ![mdiEmailOutline](https://icons.weanswer.it/icons/43/mdiEmailOutline-4379209e2b2d991f1d17368ce8f5dff3.png) |
 
 `radius` is a percentage of the size (0 to 50, default 20): 50 is a circle.
+
+Everything combines. The same heart with a shape and its colour, then its own colour, as an outline, bigger on
+a dark tile, and with a border, a gap and a larger size:
+
+| Icon | Options | Result |
+|---|---|---|
+| `mdiHeart` | `['shape' => 'circle', 'shape_color' => '#e11d48']` | ![mdiHeart](https://icons.weanswer.it/icons/af/mdiHeart-aff7ee0498799f17a57b7514c45f106a.png) |
+| `mdiHeart` | `['shape' => 'rounded', 'shape_color' => '#ffe4e6', 'colors' => ['#e11d48']]` | ![mdiHeart](https://icons.weanswer.it/icons/5b/mdiHeart-5b94f1b0e5d19c8e8bda899fa3f28e32.png) |
+| `mdiHeart` | `['shape' => 'circle', 'shape_color' => 'transparent', 'border_width' => 5, 'border_color' => '#e11d48', 'colors' => ['#e11d48']]` | ![mdiHeart](https://icons.weanswer.it/icons/2e/mdiHeart-2e18ae697d43903df0c06c0ad65a8b0e.png) |
+| `mdiHeart` | `['shape' => 'rounded', 'radius' => 30, 'shape_color' => '#111827', 'colors' => ['#fb7185'], 'padding' => -8]` | ![mdiHeart](https://icons.weanswer.it/icons/b8/mdiHeart-b8ac8b26f3d95388409effc2e692fbd9.png) |
+| `mdiHeart` | `['shape' => 'square', 'shape_color' => '#e11d48', 'colors' => ['#ffe4e6'], 'border_width' => 6, 'border_color' => '#9f1239', 'border_gap' => 4, 'size' => 96]` | ![mdiHeart](https://icons.weanswer.it/icons/fb/mdiHeart-fb60a86d4ea8b02bda9a040307c2cee9.png) |
 
 ### Borders and outlines
 
@@ -131,34 +142,6 @@ foreach (['mdiEmailOutline', 'mdiPhone', 'mdiMapMarker', 'mdiCalendar', 'mdiChec
 }
 ```
 
-### Artwork
-
-Artwork (the separators, the WeAnswer logo, the `lwat-…` badges) is drawn as it is, `size` wide in its own
-proportions; shapes, padding and borders don't apply. Some artwork has two colours: `colors` takes one per
-slot.
-
-| Icon | Options | Result |
-|---|---|---|
-| `wai` | `['size' => 300, 'colors' => ['#2563eb', '#f59e0b']]` | ![wai](https://icons.weanswer.it/icons/ae/wai-ae8b10141b17de5fa74d4b0c46fa1b39.png) |
-| `lwat-1-full` | `['size' => 96, 'colors' => ['#2563eb', '#f59e0b']]` | ![lwat-1-full](https://icons.weanswer.it/icons/0c/lwat-1-full-0ce9f3e7f31e1bfc002f7ad529397868.png) |
-| `lwat-2-circled` | `['size' => 96, 'colors' => ['#2563eb', '#f59e0b']]` | ![lwat-2-circled](https://icons.weanswer.it/icons/31/lwat-2-circled-31119d2f9e36176d91c424c568b11e09.png) |
-
-Separators, 600 px wide (`sep1` to `sep5`, each with its own colour):
-
-![sep1](https://icons.weanswer.it/icons/5b/sep1-5baff06081702bd48ef94380f9d3b341.png)
-
-![sep2](https://icons.weanswer.it/icons/87/sep2-873943dcf24c9f438643e9311d894c45.png)
-
-![sep3](https://icons.weanswer.it/icons/be/sep3-be34da11d0bebfb80821f56bc1de3096.png)
-
-![sep4](https://icons.weanswer.it/icons/b9/sep4-b9be03061e13411be1aa9ab6bf0252df.png)
-
-![sep5](https://icons.weanswer.it/icons/87/sep5-875aa17f03c92358c552167929c8dc3c.png)
-
-```php
-$url = Mailcheck::iconUrl('sep1', ['size' => 600, 'colors' => ['#2563eb']]);   // 600 × 37
-```
-
 ## Parameters
 
 All optional. Sizes and distances are percentages of the icon's size.
@@ -187,7 +170,9 @@ Rules worth knowing:
   border) needs a glyph colour.
 * **Borders need a shape:** with `shape` `none`, the border parameters are left out.
 * **A JPEG is never transparent:** its background is white unless you set one.
-* **Artwork** takes `format`, `size`, `colors`, `background`, `trim` and `quality` only.
+* **Artwork** (a wide drawing, such as a logo you upload) is drawn as it is, `size` wide in its own
+  proportions. It takes `format`, `size`, `colors` (one per colour slot), `background`, `trim` and `quality`;
+  shapes, padding and borders don't apply.
 * Parameters that don't apply, default values given explicitly and other spellings of a colour (`1877F2`,
   `#1877f2`) don't make a new file: the URL is the same.
 
@@ -229,7 +214,7 @@ $page['data'];    // [['slug' => 'mdiEmailOutline', 'name' => 'Email outline', '
 | Filter | |
 |---|---|
 | `search` | words that must all be in the slug, name or tags |
-| `collection` | `custom` (the WeAnswer set), `mdi` (Material Design Icons), `uploaded` (yours) |
+| `collection` | `social` (logos and contact icons), `custom` (a few more of WeAnswer's), `mdi` (Material Design Icons), `uploaded` (yours) |
 | `kind` | `glyph` (one colour, takes shapes) or `artwork` |
 | `brand` | `true`: logos of companies and products only |
 | `own` | `true`: only the ones your application uploaded |
@@ -238,13 +223,18 @@ $page['data'];    // [['slug' => 'mdiEmailOutline', 'name' => 'Email outline', '
 `slots` is how many colours the icon takes, `default_colors` what they are when you give none, and `aspect`
 its width divided by its height. Your own icons come first, then the rest by slug.
 
-**The WeAnswer set** (collection `custom`):
+**The collection `social`** has what an email footer or a contact block needs, 17 icons:
 
-* glyphs: `facebook`, `fb-alt`, `instagram`, `linkedin`, `li-alt`, `x`, `twitter`, `tw-alt`, `youtube`, `yt-alt`,
-  `tiktok`, `pinterest`, `wa` (WhatsApp), `mail`, `website`, `web-alt`, `link`, `forward`, `coins`, `debt`,
-  `gross-assets`, `policies-benefits`;
-* artwork: `wai` (the WeAnswer logo), `sep1` to `sep5`, `sep10`, `sep11`, `headersep`, and the badges
-  `lwat-1-…` to `lwat-4-…`, each as `-full`, `-circled` and `-stroke`.
+* logos: `facebook`, `fb-alt`, `instagram`, `linkedin`, `li-alt`, `x`, `twitter`, `tw-alt`, `youtube`, `yt-alt`,
+  `tiktok`, `pinterest`, `wa` (WhatsApp);
+* contact: `mail`, `website`, `web-alt`, `link`.
+
+```php
+$social = Mailcheck::icons(['collection' => 'social'])['data'];
+```
+
+**The collection `custom`** has `coins`, `debt`, `forward`, `gross-assets`, `policies-benefits` and `headersep`
+(a thin header line: the library's one artwork). Everything else is a Material Design Icon (`mdi`).
 
 ## Your own icons
 
