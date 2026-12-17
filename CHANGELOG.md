@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.10 (unreleased), pre-release
+## 0.0.10 (2026-12-17), pre-release
 
 Two optional tables in your app, and click statistics over the webhook. Nothing changes until you switch them on.
 
