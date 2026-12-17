@@ -313,30 +313,38 @@ class MailcheckClient
     /**
      * How many $to one $from buys (token ability forex:read). Currencies: AUD, CAD, CHF, EUR, GBP, JPY, RON, SEK, USD, ZAR.
      * The platform fixes each day's rate once, at 08:00 UTC, and replaces it with the day's close
-     * after midnight; before 08:00 UTC "today" is the previous day. `date` is the UTC day of the rate. `stale` is true when today's rates weren't
-     * available and an earlier day's were returned. Answers that aren't stale are also kept in
-     * your default cache for mailchecker.forex.cache_minutes.
+     * after midnight (the ECB's on business days); before 08:00 UTC "today" is the previous day. `date` is the UTC
+     * day of the rate. `stale` is true when today's rates weren't available and an earlier day's were returned.
+     * `source` says where the rate came from: ecb, fixer or bnr (null from a currency to itself). Answers that aren't
+     * stale are also kept in your default cache for mailchecker.forex.cache_minutes.
+     *
+     * $source 'bnr': the National Bank of Romania's official rate instead, as published on that day or the newest
+     * banking day before it (`date` says which). For a Romanian invoice, ask for the day before the invoice's date.
      *
      * @param  DateTimeInterface|string|null  $date  the day (Y-m-d); null for today
-     * @return array{from: string, to: string, date: string, rate: float, cached: bool, stale: bool, fetched_at: string|null}
+     * @param  string|null  $source  null for the default rates (ECB and Fixer), 'bnr' for BNR's
+     * @return array{from: string, to: string, date: string, rate: float, cached: bool, stale: bool, fetched_at: string|null, source: string|null}
      *
-     * @throws MailcheckApiException 422 for an unsupported currency or a bad date, 503 while Fixer is unavailable
+     * @throws MailcheckApiException 422 for an unsupported currency, source or a bad date, 503 while rates are unavailable
      */
-    public function exchangeRate(string $from, string $to, DateTimeInterface|string|null $date = null): array
+    public function exchangeRate(string $from, string $to, DateTimeInterface|string|null $date = null, ?string $source = null): array
     {
         $from = strtoupper(trim($from));
         $to = strtoupper(trim($to));
         $date = $date instanceof DateTimeInterface ? $date->format('Y-m-d') : (blank($date) ? null : trim($date));
+        $source = blank($source) ? null : strtolower(trim((string) $source));
 
-        $key = "mailchecker-tools:forex:{$from}:{$to}:".($date ?? 'today');
+        $key = "mailchecker-tools:forex:{$from}:{$to}:".($date ?? 'today').':'.($source ?? 'default');
         if ($this->forexCacheMinutes > 0 && is_array($cached = Cache::get($key))) {
-            /** @var array{from: string, to: string, date: string, rate: float, cached: bool, stale: bool, fetched_at: string|null} $cached */
+            /** @var array{from: string, to: string, date: string, rate: float, cached: bool, stale: bool, fetched_at: string|null, source: string|null} $cached */
             return $cached;
         }
 
         $path = 'forex/'.rawurlencode($from).'/'.rawurlencode($to);
-        $response = $this->request('get', $path, $date === null ? [] : ['date' => $date], timeout: $this->forexTimeout);
+        $query = array_filter(['date' => $date, 'source' => $source], fn ($v) => $v !== null);
+        $response = $this->request('get', $path, $query, timeout: $this->forexTimeout);
         $fetchedAt = $response->json('meta.fetched_at');
+        $answeredSource = $response->json('meta.source');
 
         $result = [
             'from' => (string) $response->json('data.from', $from),
@@ -346,6 +354,7 @@ class MailcheckClient
             'cached' => (bool) $response->json('meta.cached', false),
             'stale' => (bool) $response->json('meta.stale', false),
             'fetched_at' => is_string($fetchedAt) ? $fetchedAt : null,
+            'source' => is_string($answeredSource) ? $answeredSource : null,
         ];
 
         if ($this->forexCacheMinutes > 0 && ! $result['stale'] && $result['rate'] > 0) {
@@ -360,12 +369,59 @@ class MailcheckClient
      * minor unit yourself).
      *
      * @param  DateTimeInterface|string|null  $date  the day (Y-m-d); null for today
+     * @param  string|null  $source  see exchangeRate()
      *
      * @throws MailcheckApiException see exchangeRate()
      */
-    public function convert(float|int $amount, string $from, string $to, DateTimeInterface|string|null $date = null): float
+    public function convert(float|int $amount, string $from, string $to, DateTimeInterface|string|null $date = null, ?string $source = null): float
     {
-        return $amount * $this->exchangeRate($from, $to, $date)['rate'];
+        return $amount * $this->exchangeRate($from, $to, $date, $source)['rate'];
+    }
+
+    /**
+     * A month's average rate (token ability forex:read): the mean of how many $to one $from bought on each weekday of
+     * $month (with $source 'bnr': on each of BNR's banking days), in the direction asked. `days` counts the days
+     * averaged; `complete` is false for the current month (the average so far). `source`: ecb, fixer, mixed (both
+     * in one month) or bnr. Complete months are also kept in your default cache for mailchecker.forex.cache_minutes.
+     *
+     * @param  DateTimeInterface|string  $month  YYYY-MM (or any day of the month)
+     * @param  string|null  $source  null for the default rates, 'bnr' for BNR's
+     * @return array{from: string, to: string, month: string, rate: float, source: string|null, days: int, complete: bool}
+     *
+     * @throws MailcheckApiException 422 for an unsupported currency or source, a bad, future or empty month
+     */
+    public function monthlyRate(string $from, string $to, DateTimeInterface|string $month, ?string $source = null): array
+    {
+        $from = strtoupper(trim($from));
+        $to = strtoupper(trim($to));
+        $month = $month instanceof DateTimeInterface ? $month->format('Y-m') : substr(trim($month), 0, 7);
+        $source = blank($source) ? null : strtolower(trim((string) $source));
+
+        $key = "mailchecker-tools:forex-month:{$from}:{$to}:{$month}:".($source ?? 'default');
+        if ($this->forexCacheMinutes > 0 && is_array($cached = Cache::get($key))) {
+            /** @var array{from: string, to: string, month: string, rate: float, source: string|null, days: int, complete: bool} $cached */
+            return $cached;
+        }
+
+        $path = 'forex/'.rawurlencode($from).'/'.rawurlencode($to);
+        $response = $this->request('get', $path, array_filter(['month' => $month, 'source' => $source], fn ($v) => $v !== null), timeout: $this->forexTimeout);
+        $answeredSource = $response->json('meta.source');
+
+        $result = [
+            'from' => (string) $response->json('data.from', $from),
+            'to' => (string) $response->json('data.to', $to),
+            'month' => (string) $response->json('data.month', $month),
+            'rate' => (float) $response->json('data.rate'),
+            'source' => is_string($answeredSource) ? $answeredSource : null,
+            'days' => (int) $response->json('meta.days', 0),
+            'complete' => (bool) $response->json('meta.complete', false),
+        ];
+
+        if ($this->forexCacheMinutes > 0 && $result['complete'] && $result['rate'] > 0) {
+            Cache::put($key, $result, now()->addMinutes($this->forexCacheMinutes));
+        }
+
+        return $result;
     }
 
     /**

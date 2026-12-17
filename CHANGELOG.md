@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.11 (unreleased)
+
+Exchange rates from the ECB and BNR, and monthly averages. Needs the Mail Checker release of 2026-12-17 or later (older ones ignore `source` and `month`).
+
+- `Mailcheck::exchangeRate($from, $to, $date = null, $source = null)` and `convert(…, $source = null)`: `source: 'bnr'` gives the National Bank of Romania's official rate, as published on that day or the newest banking day before it (`date` says which). For a Romanian invoice, ask for the day before the invoice's date. Pairs without RON are worked out through RON; BNR's rates start in 2005 (ZAR in March 2009).
+- Every answer has `source`: where the rate came from (`ecb`, `fixer` or `bnr`; null from a currency to itself). The Mail Checker now closes each business day with the ECB's reference rate instead of Fixer's close.
+- `Mailcheck::monthlyRate($from, $to, $month, $source = null)`: a month's average (`month`, `rate`, `source`, `days`, `complete`), the mean of the month's weekdays (or of BNR's banking days). Complete months are cached like daily rates; the current month (the average so far) isn't.
+- `mailchecker:forex` takes `--source=bnr` and `--month=YYYY-MM`.
+- `Mailcheck::fake()`: `monthlyRate()`, and `source` in its answers (`ecb`, or `bnr` when asked for).
+- Rates cached by an earlier version are not used (the cache key now has the source).
+
 ## 0.0.10 (2026-12-17), pre-release
 
 Two optional tables in your app, and click statistics over the webhook. Nothing changes until you switch them on.

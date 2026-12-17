@@ -443,13 +443,37 @@ class FakeMailcheckClient extends MailcheckClient
         return $this;
     }
 
-    public function exchangeRate(string $from, string $to, DateTimeInterface|string|null $date = null): array
+    public function exchangeRate(string $from, string $to, DateTimeInterface|string|null $date = null, ?string $source = null): array
     {
         $from = strtoupper(trim($from));
         $to = strtoupper(trim($to));
         $date = $date instanceof DateTimeInterface ? $date->format('Y-m-d') : (blank($date) ? now()->utc()->toDateString() : trim($date));
         $this->exchangeRateRequests[] = "{$from}/{$to}";
 
+        return [
+            'from' => $from, 'to' => $to, 'date' => $date, 'rate' => $this->fakeRate($from, $to),
+            'cached' => false, 'stale' => false, 'fetched_at' => $from === $to ? null : now()->utc()->toIso8601ZuluString(),
+            'source' => $this->fakeSource($from, $to, $source),
+        ];
+    }
+
+    /** The same canned rates as exchangeRate(), as a month's average over 21 days. */
+    public function monthlyRate(string $from, string $to, DateTimeInterface|string $month, ?string $source = null): array
+    {
+        $from = strtoupper(trim($from));
+        $to = strtoupper(trim($to));
+        $month = $month instanceof DateTimeInterface ? $month->format('Y-m') : substr(trim($month), 0, 7);
+        $this->exchangeRateRequests[] = "{$from}/{$to}";
+
+        return [
+            'from' => $from, 'to' => $to, 'month' => $month, 'rate' => $this->fakeRate($from, $to),
+            'source' => $this->fakeSource($from, $to, $source), 'days' => $from === $to ? 0 : 21,
+            'complete' => $month < now()->utc()->format('Y-m'),
+        ];
+    }
+
+    private function fakeRate(string $from, string $to): float
+    {
         $inverse = $this->exchangeRates["{$to}/{$from}"] ?? null;
         $rate = match (true) {
             $from === $to => 1.0,
@@ -463,10 +487,12 @@ class FakeMailcheckClient extends MailcheckClient
             throw $rate;
         }
 
-        return [
-            'from' => $from, 'to' => $to, 'date' => $date, 'rate' => $rate,
-            'cached' => false, 'stale' => false, 'fetched_at' => $from === $to ? null : now()->utc()->toIso8601ZuluString(),
-        ];
+        return $rate;
+    }
+
+    private function fakeSource(string $from, string $to, ?string $source): ?string
+    {
+        return $from === $to ? null : (strtolower(trim((string) $source)) === 'bnr' ? 'bnr' : 'ecb');
     }
 
     /** Assert a rate was asked for ($times times), e.g. 'USD/ZAR', or that a request matches the callback. */

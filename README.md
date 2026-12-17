@@ -180,12 +180,17 @@ $rate = Mailcheck::exchangeRate('ZAR', 'USD', '2025-06-30');  // or a past day (
 
 $rate['rate'];         // 0.0547…: how many USD one ZAR buys
 $rate['date'];         // "2026-11-24": the UTC day of the rate
+$rate['source'];       // "ecb", "fixer" or "bnr"
 
 $usd = Mailcheck::convert(1500, 'ZAR', 'USD');                // 1500 × the rate, not rounded
+
+$ron = Mailcheck::exchangeRate('EUR', 'RON', '2026-12-13', 'bnr');  // BNR's official rate (that day or the banking day before)
+$avg = Mailcheck::monthlyRate('USD', 'ZAR', '2026-11');             // November's average (also with 'bnr')
 ```
 
 Currencies: AUD, CAD, CHF, EUR, GBP, JPY, RON, SEK, USD, ZAR, in any direction. Each day's rate is fixed once,
-at 08:00 UTC. From the command line: `php artisan mailchecker:forex ZAR USD 1500 [--date=2025-06-30]`.
+at 08:00 UTC. From the command line: `php artisan mailchecker:forex ZAR USD 1500 [--date=2025-06-30] [--month=2026-11]
+[--source=bnr]`.
 
 More: [which rate you get, stale answers, errors](docs/exchange-rates.md).
 

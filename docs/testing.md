@@ -115,7 +115,8 @@ $fake->assertNoExchangeRateRequests();
 ```
 
 The other defaults, per EUR: 2 AUD, 1.6 CAD, 0.9375 CHF, 200 JPY, 12.5 SEK
-(`FakeMailcheckClient::EUR_RATES`).
+(`FakeMailcheckClient::EUR_RATES`). `source` is `ecb`, or `bnr` when you ask for BNR's rates; `monthlyRate()`
+answers with the same rates as a 21-day average (`complete` for a past month) and counts as a rate request.
 
 ## Icons
 
