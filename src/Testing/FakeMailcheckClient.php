@@ -31,7 +31,16 @@ class FakeMailcheckClient extends MailcheckClient
     public array $batches = [];
 
     /** @var array{url: string|null, secret: string, events: list<string>, link_stats: string} */
-    public array $webhookSettings = ['url' => null, 'secret' => 'whsec_fake', 'events' => ['check.completed', 'links.clicks', 'webhook.test'], 'link_stats' => 'off'];
+    public array $webhookSettings = ['url' => null, 'secret' => 'whsec_fake', 'events' => ['check.completed', 'links.clicks', 'webshot.completed', 'webhook.test'], 'link_stats' => 'off'];
+
+    /** @var array<string, array<string, mixed>|Throwable> webshot answers by URL ('html' for HTML sent, '*' for the rest) */
+    public array $webshotAnswers = [];
+
+    /** @var list<array{url: string|null, html: string|null, options: array<string, mixed>}> webshots asked for, in order */
+    public array $webshotsTaken = [];
+
+    /** @var array<string, array<string, mixed>> webshots by id */
+    public array $webshotStore = [];
 
     /** @var array<string, array<string, mixed>|Throwable> GeoIP answers by address ('*' for the rest) */
     public array $geoipAnswers = [];
@@ -1156,6 +1165,119 @@ class FakeMailcheckClient extends MailcheckClient
     public function assertNothingVerified(): void
     {
         Assert::assertSame([], array_filter($this->verifications, fn (array $v) => $v['kind'] !== 'calendar'), 'Something was verified unexpectedly.');
+    }
+
+    /**
+     * What webshot() and webshotOfHtml() answer, by URL ('html' for HTML sent, '*' for the rest): fields over the
+     * default (a completed JPEG of the window), e.g. ['status' => 'failed', 'error' => ['code' => 'timeout',
+     * 'message' => 'The page did not answer in time.']], or a Throwable to throw.
+     *
+     * @param  array<string, array<string, mixed>|Throwable>  $answers
+     */
+    public function withWebshots(array $answers): static
+    {
+        $this->webshotAnswers = $answers + $this->webshotAnswers;
+
+        return $this;
+    }
+
+    public function webshot(string $url, array $options = [], int $timeout = 60): array
+    {
+        $url = trim($url);
+        if (! preg_match('~^https?://[^/\s]+~i', $url)) {
+            throw new MailcheckApiException('The URL must start with http:// or https://.', 422, ['url' => ['The URL must start with http:// or https://.']]);
+        }
+        $this->webshotsTaken[] = ['url' => $url, 'html' => null, 'options' => $options];
+
+        return $this->fakeWebshot($url, 'url', $options);
+    }
+
+    public function webshotOfHtml(string $html, array $options = [], int $timeout = 60): array
+    {
+        $this->webshotsTaken[] = ['url' => null, 'html' => $html, 'options' => $options];
+
+        return $this->fakeWebshot(null, 'html', $options);
+    }
+
+    public function getWebshot(string $id): array
+    {
+        return $this->webshotStore[strtoupper(trim($id))] ?? throw new MailcheckApiException('The application has no webshot with this id.', 404);
+    }
+
+    public function webshots(array $filters = []): array
+    {
+        $search = strtolower(trim((string) ($filters['search'] ?? '')));
+        $webshots = array_values(array_filter(array_reverse(array_values($this->webshotStore)), fn (array $w) => ($search === '' || str_contains(strtolower((string) $w['url']), $search))
+            && (blank($filters['status'] ?? null) || $w['status'] === $filters['status'])));
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = max(1, (int) ($filters['per_page'] ?? 100));
+
+        return ['data' => array_slice($webshots, ($page - 1) * $perPage, $perPage), 'total' => count($webshots), 'page' => $page, 'per_page' => $perPage];
+    }
+
+    public function deleteWebshot(string $id): void
+    {
+        $id = strtoupper(trim($id));
+        if (! isset($this->webshotStore[$id])) {
+            throw new MailcheckApiException('The application has no webshot with this id.', 404);
+        }
+        unset($this->webshotStore[$id]);
+    }
+
+    /** Assert a page was taken ($times times), or that a request matches the callback (url, options, the request). */
+    public function assertWebshotTaken(string|Closure|null $url = null, int $times = 1): void
+    {
+        $matches = array_filter($this->webshotsTaken, fn (array $asked) => match (true) {
+            $url === null => true,
+            $url instanceof Closure => (bool) $url($asked['url'], $asked['options'], $asked),
+            default => $asked['url'] === trim($url),
+        });
+
+        Assert::assertCount($times, $matches, 'Unexpected number of webshots'.(is_string($url) ? " of {$url}" : '').'.');
+    }
+
+    public function assertNoWebshotsTaken(): void
+    {
+        Assert::assertSame([], $this->webshotsTaken, 'A webshot was taken unexpectedly.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    private function fakeWebshot(?string $url, string $source, array $options): array
+    {
+        $answer = $this->webshotAnswers[$url ?? 'html'] ?? $this->webshotAnswers['*'] ?? [];
+        if ($answer instanceof Throwable) {
+            throw $answer;
+        }
+
+        $id = strtoupper((string) Str::ulid());
+        $format = (string) ($options['format'] ?? 'jpeg');
+        $pdf = $format === 'pdf';
+        $width = (int) ($options['width'] ?? 1280);
+        $height = (int) ($options['height'] ?? 800);
+        $scale = $pdf ? 1 : (int) ($options['scale'] ?? 1);
+        $extension = $format === 'jpeg' ? 'jpg' : $format;
+        $base = 'https://webshots.example/webshots/'.strtolower($id);
+        $thumbnail = ! $pdf && isset($options['thumbnail_width']) ? (int) $options['thumbnail_width'] : null;
+        $now = Carbon::now('UTC');
+
+        $webshot = array_replace([
+            'id' => $id, 'status' => 'completed', 'source' => $source, 'url' => $url, 'final_url' => $url, 'page_status' => $url !== null ? 200 : null,
+            'title' => 'Fake page', 'partial' => false, 'format' => $format, 'image_url' => "{$base}.{$extension}",
+            'width' => $pdf ? null : $width * $scale, 'height' => $pdf ? null : $height * $scale, 'bytes' => 1000, 'pages' => $pdf ? 1 : null,
+            'thumbnail_url' => $thumbnail !== null ? "{$base}-thumb.{$extension}" : null, 'thumbnail_width' => $thumbnail,
+            'thumbnail_height' => $thumbnail !== null ? (int) round($height * $thumbnail / $width) : null,
+            'options' => $options + ['format' => $format, 'width' => $width, 'height' => $height], 'error' => null,
+            'created_at' => $now->toIso8601ZuluString(), 'taken_at' => $now->toIso8601ZuluString(), 'expires_at' => $now->copy()->addDays(90)->toIso8601ZuluString(),
+        ], $answer);
+        if ($webshot['status'] !== 'completed') {
+            $webshot = array_replace($webshot, ['image_url' => null, 'thumbnail_url' => null, 'taken_at' => null, 'expires_at' => null]);
+        }
+        $this->webshotStore[$id] = $webshot;
+
+        return $webshot + ['reused' => false];
     }
 
     /**

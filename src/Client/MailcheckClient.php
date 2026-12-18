@@ -52,6 +52,12 @@ use Throwable;
  *   the QR code), last_clicked_at,
  *   qr {svg, png} (the URLs of a QR code of the link, served while it is active: an SVG, and a PNG 300 px wide,
  *   600 or 1200 by replacing the number in the URL; opening the URL in the code is counted as a QR scan)
+ *
+ * Webshots (webshot(), webshotOfHtml(), getWebshot(), webshots()): id, status (completed, failed, pending),
+ *   source (url|html), url, final_url (after redirects), page_status, title, partial (taken before the page finished
+ *   loading), format (jpeg, png, pdf), image_url (public, kept 90 days), width, height, bytes, pages (a PDF's),
+ *   thumbnail_url, thumbnail_width, thumbnail_height, options, error {code, message} (when failed), created_at,
+ *   taken_at, expires_at
  */
 class MailcheckClient
 {
@@ -924,6 +930,124 @@ class MailcheckClient
     protected function workingDays(): WorkingDays
     {
         return new WorkingDays(fn (string $country, int $year) => $this->holidays($country, $year));
+    }
+
+    /** Milliseconds between two looks at a webshot still being taken (webshot(), webshotOfHtml()). */
+    public static int $webshotPollMilliseconds = 2000;
+
+    /**
+     * An image (jpeg by default, or png) or a pdf of a web page (POST /api/v2/webshots, token ability
+     * webshots:take). Options, as the API takes them: format, width and height (the browser window, 1280 × 800 by
+     * default), full_page (the whole page instead of the window), scale (2: twice as sharp), quality (JPEG),
+     * delay (milliseconds after the page loaded), wait_until (load, or networkidle), thumbnail_width (a smaller
+     * image of the top of the page), paper and landscape (PDF), max_age (seconds an earlier webshot of the same page
+     * and options is reused, 3600 by default; 0: always a new one).
+     *
+     * Waits until it is done: the platform answers within 20 seconds, then the webshot is asked for again every two
+     * seconds, up to $timeout seconds in all (after which it comes back pending: getWebshot() later, or the
+     * webshot.completed webhook event). A page that couldn't be opened is an answer, not an exception: status
+     * failed, error {code, message} (codes: blocked, dns, timeout, navigation, too_large, crashed).
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed> the webshot: id, status (completed, failed, pending), source, url, final_url,
+     *                              page_status, title, partial, format, image_url, width, height, bytes, pages,
+     *                              thumbnail_url, thumbnail_width, thumbnail_height, options, error, created_at,
+     *                              taken_at, expires_at, and reused (an earlier one, by max_age)
+     */
+    public function webshot(string $url, array $options = [], int $timeout = 60): array
+    {
+        return $this->takeWebshot(['url' => trim($url)] + $options, $timeout);
+    }
+
+    /**
+     * Like webshot(), of HTML you send instead of a page's URL: an invoice as a PDF, an email as an image. It has no
+     * address of its own, so images and styles need full URLs (or a <base href>).
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    public function webshotOfHtml(string $html, array $options = [], int $timeout = 60): array
+    {
+        return $this->takeWebshot(['html' => $html] + $options, $timeout);
+    }
+
+    /**
+     * The URL of a page's webshot (webshot() with these options): a public file under a name nobody can guess,
+     * kept 90 days.
+     *
+     * @param  array<string, mixed>  $options
+     *
+     * @throws MailcheckApiException 422 when the page couldn't be taken (the message says why), 504 when it wasn't
+     *                               done within $timeout seconds
+     */
+    public function webshotUrl(string $url, array $options = [], int $timeout = 60): string
+    {
+        $webshot = $this->webshot($url, $options, $timeout);
+        if (($webshot['status'] ?? null) === 'completed' && is_string($webshot['image_url'] ?? null)) {
+            return $webshot['image_url'];
+        }
+        if (($webshot['status'] ?? null) === 'failed') {
+            $message = (string) ($webshot['error']['message'] ?? 'The webshot could not be taken.');
+
+            throw new MailcheckApiException($message, 422, ['url' => [$message]]);
+        }
+
+        throw new MailcheckApiException('The webshot was not done in time: ask for it later with getWebshot(\''.($webshot['id'] ?? '').'\').', 504);
+    }
+
+    /**
+     * A webshot by its id (GET /api/v2/webshots/{id}), e.g. one that came back pending.
+     *
+     * @return array<string, mixed>
+     */
+    public function getWebshot(string $id): array
+    {
+        return (array) $this->request('get', 'webshots/'.rawurlencode(trim($id)))->json('data');
+    }
+
+    /**
+     * The application's webshots, newest first (GET /api/v2/webshots). Filters: status (pending, completed, failed),
+     * search (text in the page's URL), page, per_page (100 by default).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{data: list<array<string, mixed>>, total: int, page: int, per_page: int}
+     */
+    public function webshots(array $filters = []): array
+    {
+        $response = $this->request('get', 'webshots', array_filter($filters, fn ($v) => $v !== null && $v !== ''));
+
+        return [
+            'data' => array_values((array) $response->json('data')),
+            'total' => (int) $response->json('meta.total', 0),
+            'page' => (int) $response->json('meta.page', 1),
+            'per_page' => (int) $response->json('meta.per_page', 100),
+        ];
+    }
+
+    /** Delete a webshot and its files (DELETE /api/v2/webshots/{id}): their URLs stop working. */
+    public function deleteWebshot(string $id): void
+    {
+        $this->request('delete', 'webshots/'.rawurlencode(trim($id)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function takeWebshot(array $data, int $timeout): array
+    {
+        $wait = max(0, min(20, $timeout));
+        $response = $this->request('post', 'webshots', array_filter($data, fn ($v) => $v !== null) + ['wait' => $wait], $wait + 15);
+        $reused = (bool) $response->json('meta.reused', false);
+        $webshot = (array) $response->json('data');
+
+        $until = microtime(true) + max(0, $timeout - $wait);
+        while (($webshot['status'] ?? null) === 'pending' && isset($webshot['id']) && microtime(true) < $until) {
+            usleep(max(1, static::$webshotPollMilliseconds) * 1000);
+            $webshot = $this->getWebshot((string) $webshot['id']);
+        }
+
+        return $webshot + ['reused' => $reused];
     }
 
     /**

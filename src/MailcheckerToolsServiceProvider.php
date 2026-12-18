@@ -18,6 +18,7 @@ use MailcheckerTools\Commands\SetupCommand;
 use MailcheckerTools\Commands\ShortenCommand;
 use MailcheckerTools\Commands\SyncCommand;
 use MailcheckerTools\Commands\SyncLinksCommand;
+use MailcheckerTools\Commands\WebshotCommand;
 use MailcheckerTools\Http\Controllers\WebhookController;
 use MailcheckerTools\Http\Middleware\VerifyWebhookSignature;
 use MailcheckerTools\Storage\IconStore;
@@ -67,7 +68,7 @@ class MailcheckerToolsServiceProvider extends ServiceProvider
         Event::listen([JobProcessed::class, JobFailed::class, CommandFinished::class], $flush);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SetupCommand::class, CheckCommand::class, SyncCommand::class, GeoipCommand::class, PhoneCommand::class, ForexCommand::class, IconCommand::class, ShortenCommand::class, SyncLinksCommand::class]);
+            $this->commands([SetupCommand::class, CheckCommand::class, SyncCommand::class, GeoipCommand::class, PhoneCommand::class, ForexCommand::class, IconCommand::class, ShortenCommand::class, SyncLinksCommand::class, WebshotCommand::class]);
 
             $this->publishes([__DIR__.'/../config/mailchecker.php' => config_path('mailchecker.php')], 'mailchecker-tools-config');
             $this->publishes([__DIR__.'/../stubs/EmailCheck.stub' => app_path('Models/EmailCheck.php')], 'mailchecker-tools-models');

@@ -209,9 +209,28 @@ $fake->assertVerified('mrz', times: 0);
 
 More: [verification](verification.md#testing).
 
+## Webshots
+
+Every page is answered with a completed JPEG of the window (or the format asked for), kept for `getWebshot()`,
+`webshots()` and `deleteWebshot()`. `withWebshots()` gives other answers by URL (`'html'` for HTML sent, `'*'` for
+the rest): fields over the default, or an exception to throw.
+
+```php
+$fake = Mailcheck::fake()->withWebshots([
+    'https://slow.example/' => ['status' => 'failed', 'error' => ['code' => 'timeout', 'message' => 'The page did not answer in time.']],
+]);
+
+Mailcheck::webshotUrl('https://example.com/');    // "https://webshots.example/webshots/….jpg"
+
+$fake->assertWebshotTaken('https://example.com/');
+$fake->assertNoWebshotsTaken();
+```
+
+More: [webshots](webshots.md#testing).
+
 ## Webhooks
 
-`Mailcheck::webhook()` answers with the secret `whsec_fake` and the two event types, `updateWebhook()` keeps
+`Mailcheck::webhook()` answers with the secret `whsec_fake` and the event types, `updateWebhook()` keeps
 what you set (and makes a new secret when asked to rotate), and `testWebhook()` always succeeds.
 
 To test your own handling of an incoming webhook, post a signed event to the route:

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.13 (2026-12-18), pre-release
+
+Webshots. Needs the Mail Checker release with webshots and the token ability `webshots:take` (granted to existing tokens). Docs: `docs/webshots.md`.
+
+- `Mailcheck::webshot($url, $options = [], $timeout = 60)` and `webshotOfHtml($html, …)`: a JPEG, PNG or PDF of a web page or of HTML you send, taken by Chromium on the Mail Checker: the browser window or the full page, `scale: 2` for a sharp picture, a thumbnail, a PDF's paper. Waits until it is done (the platform answers within 20 seconds, then the client asks again every two seconds, up to `$timeout`).
+- `Mailcheck::webshotUrl($url, $options = [])`: the file's URL; a `MailcheckApiException` (422) when the page couldn't be taken, 504 when it wasn't done in time.
+- `Mailcheck::getWebshot($id)`, `webshots($filters)`, `deleteWebshot($id)`.
+- The webhook receiver announces the new `webshot.completed` event with `MailcheckerTools\Events\WebshotCompleted` (earlier versions answer it with "ignored").
+- `mailchecker:webshot {url}` command.
+- `Mailcheck::fake()`: every new call, `withWebshots()`, `assertWebshotTaken()`, `assertNoWebshotsTaken()`, `$fake->webshotsTaken`; `webhook()` lists `webshot.completed`.
+
 ## 0.0.12 (2026-12-18), pre-release
 
 Verification. Needs the Mail Checker release of 2026-12-18 or later and the token ability `verify:check` (granted to existing tokens). Docs: `docs/verification.md`.

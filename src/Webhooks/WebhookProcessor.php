@@ -5,13 +5,14 @@ namespace MailcheckerTools\Webhooks;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use MailcheckerTools\Events\LinkClicksReported;
+use MailcheckerTools\Events\WebshotCompleted;
 use MailcheckerTools\MailcheckerTools;
 use MailcheckerTools\Models\EmailCheck;
 use MailcheckerTools\Storage\LinkStore;
 
 /**
  * Handles a verified webhook event:
- *   {"id", "type", "created_at", "application": {"id", "name"}, "data": {…a check, or link statistics…}}
+ *   {"id", "type", "created_at", "application": {"id", "name"}, "data": {…a check, link statistics, a webshot…}}
  * Returns what happened, for the response body and for logs.
  */
 class WebhookProcessor
@@ -23,6 +24,7 @@ class WebhookProcessor
             'webhook.test' => 'tested',
             'check.completed' => $this->check((array) ($event['data'] ?? [])),
             'links.clicks' => $this->linkClicks((array) ($event['data'] ?? [])),
+            'webshot.completed' => $this->webshot((array) ($event['data'] ?? [])),
             default => 'ignored',
         };
     }
@@ -81,5 +83,17 @@ class WebhookProcessor
         ));
 
         return count($links).' links, '.$stored.' stored';
+    }
+
+    /**
+     * A webshot that was still being taken when the API answered: announced with WebshotCompleted.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function webshot(array $data): string
+    {
+        event(new WebshotCompleted($data));
+
+        return 'webshot '.(string) ($data['status'] ?? 'unknown');
     }
 }

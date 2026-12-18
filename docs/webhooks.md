@@ -50,6 +50,7 @@ Events are POSTed as JSON:
 |---|---|
 | `check.completed` | when an async or batch check has its final result, and when a sync check that answered `unknown`, not final, is settled |
 | `links.clicks` | daily or hourly, when [switched on](#click-statistics-of-short-links): the short links clicked since the last one, with their totals |
+| `webshot.completed` | a [webshot](webshots.md#waiting-and-the-webhook) that was still being taken when the API answered is done (completed or failed): the webshot; announced with `MailcheckerTools\Events\WebshotCompleted` |
 | `webhook.test` | by `mailchecker:setup` and `Mailcheck::testWebhook()`; `data` is `{"testing": true}` |
 
 | Header | |
@@ -98,7 +99,7 @@ use MailcheckerTools\Facades\Mailcheck;
 $webhook = Mailcheck::webhook();
 $webhook['url'];      // null when none is set
 $webhook['secret'];   // "whsec_…"
-$webhook['events'];       // ['check.completed', 'links.clicks', 'webhook.test']
+$webhook['events'];       // ['check.completed', 'links.clicks', 'webshot.completed', 'webhook.test']
 $webhook['link_stats'];   // 'off', 'daily' or 'hourly'
 
 Mailcheck::updateWebhook('https://your-app.example/mailchecker/webhook');

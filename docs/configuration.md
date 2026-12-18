@@ -34,6 +34,7 @@ MAILCHECKER_API_TOKEN=12|mc_…
 | `links:read` | listing links and reading their clicks |
 | `links:manage` | changing and deleting links |
 | `verify:check` | [verification](verification.md): ID numbers, bank accounts, documents, holidays |
+| `webshots:take` | [webshots](webshots.md): take, list, read and delete them |
 
 A call without its ability fails with status 403. The token works on every worker.
 
@@ -190,4 +191,5 @@ The caches use your app's default cache store, under keys starting with `mailche
 | `mailchecker:forex {from} {to} [amount] [--date=]` | [show a rate or convert](exchange-rates.md#command-line) |
 | `mailchecker:icon {icon} [--shape=] [--size=] …` | [draw an icon](icons.md#command-line) |
 | `mailchecker:shorten {url} [--reference=] [--expires=] [--unique]` | [make a short link](links.md#command-line) |
+| `mailchecker:webshot {url} [--format=] [--width=] [--height=] [--full-page] [--scale=] [--thumbnail=] [--fresh]` | [take a webshot](webshots.md#command-line) |
 | `mailchecker:sync-links [--state=]` | [copy the application's links and clicks into your links table](links.md#a-table-of-your-links) |

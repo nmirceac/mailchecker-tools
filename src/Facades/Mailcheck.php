@@ -42,6 +42,12 @@ use MailcheckerTools\Testing\FakeMailcheckClient;
  * @method static string addWorkingDays(string $country, \DateTimeInterface|string $date, int $days)
  * @method static string nextWorkingDay(string $country, \DateTimeInterface|string $date)
  * @method static int workingDaysBetween(string $country, \DateTimeInterface|string $from, \DateTimeInterface|string $to)
+ * @method static array<string, mixed> webshot(string $url, array<string, mixed> $options = [], int $timeout = 60)
+ * @method static array<string, mixed> webshotOfHtml(string $html, array<string, mixed> $options = [], int $timeout = 60)
+ * @method static string webshotUrl(string $url, array<string, mixed> $options = [], int $timeout = 60)
+ * @method static array<string, mixed> getWebshot(string $id)
+ * @method static array{data: list<array<string, mixed>>, total: int, page: int, per_page: int} webshots(array<string, mixed> $filters = [])
+ * @method static void deleteWebshot(string $id)
  *
  * @see MailcheckClient
  */
@@ -56,6 +62,7 @@ class Mailcheck extends Facade
      *     Mailcheck::fake()->withExchangeRates(['USD/ZAR' => 18.2]);
      *     Mailcheck::fake()->withIcons(['facebook' => ['url' => 'https://cdn.example/fb.png']]);
      *     Mailcheck::fake()->withLinks(['https://example.com/offer' => ['short_url' => 'https://rw2.ro/Bc7dFgH']]);
+     *     Mailcheck::fake()->withWebshots(['https://slow.example/' => ['status' => 'failed', 'error' => ['code' => 'timeout', 'message' => '…']]]);
      *
      * @param  array<string, string|array<string, mixed>>  $results  email (or "*") => valid|invalid|unknown, or ['result' => …, 'disposable' => true, …]
      */
