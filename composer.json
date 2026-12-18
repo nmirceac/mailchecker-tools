@@ -2,7 +2,7 @@
     "name": "nmirceac/mailchecker-tools",
     "type": "library",
     "description": "Laravel client for the WeAnswer Mail Checker (API v2): check email addresses (sync, async, batch), receive signed results by webhook, validate form input, look up IP locations, check phone numbers, get currency exchange rates, draw icons as permanent image URLs, make short links with click statistics and QR codes.",
-    "keywords": ["email", "verification", "smtp", "laravel", "mailchecker", "weanswer", "webhooks", "geoip", "ip-geolocation", "phone", "phone-numbers", "number-portability", "exchange-rates", "forex", "icons", "svg", "short-links", "url-shortener", "qr-code"],
+    "keywords": ["email", "verification", "smtp", "laravel", "mailchecker", "weanswer", "webhooks", "geoip", "ip-geolocation", "phone", "phone-numbers", "number-portability", "exchange-rates", "forex", "icons", "svg", "short-links", "url-shortener", "qr-code", "id-number", "iban", "mrz", "passport", "driving-licence", "public-holidays", "working-days"],
     "homepage": "https://github.com/nmirceac/mailchecker-tools",
     "license": "proprietary",
     "authors": [

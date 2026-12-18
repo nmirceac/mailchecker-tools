@@ -10,6 +10,11 @@ use MailcheckerTools\Client\MailcheckApiException;
 use MailcheckerTools\Client\MailcheckClient;
 use MailcheckerTools\Storage\IconStore;
 use MailcheckerTools\Storage\LinkStore;
+use MailcheckerTools\Verification\Iban;
+use MailcheckerTools\Verification\IdNumberTypes;
+use MailcheckerTools\Verification\Mrz;
+use MailcheckerTools\Verification\SouthAfricanAccount;
+use MailcheckerTools\Verification\Types\SouthAfricanId;
 use PHPUnit\Framework\Assert;
 use Throwable;
 
@@ -1005,5 +1010,163 @@ class FakeMailcheckClient extends MailcheckClient
         }
 
         return $link;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Verification: ID numbers, bank accounts and MRZ text are worked out with the same local rules as the package's
+    // validation rules; licences, ID books and photos answer what with*() set; holidays what withHolidays() set
+    // (weekends only otherwise).
+    // ------------------------------------------------------------------------------------------------------------
+
+    /** @var list<array{kind: string, input: string|null}> */
+    public array $verifications = [];
+
+    /** @var array<string, array<string, mixed>|Throwable> kind (licence, mrz, za_id_document) => answer for a photo, a barcode */
+    protected array $documentAnswers = [];
+
+    /** @var array<string, list<array{date: string, name: string, local_name: string, observed: bool, declared: bool}>> "ZA:2026" => holidays */
+    protected array $holidayAnswers = [];
+
+    /**
+     * What drivingLicence(), mrz() (for a photo) and saIdDocument() (for a photo) answer: a full answer, or a
+     * MailcheckApiException (e.g. new MailcheckApiException('…', 422) for a photo without a barcode).
+     *
+     * @param  array<string, array<string, mixed>|Throwable>  $answers  licence, mrz, za_id_document
+     */
+    public function withDocuments(array $answers): static
+    {
+        $this->documentAnswers = $answers + $this->documentAnswers;
+
+        return $this;
+    }
+
+    /** @param  list<string|array{date: string, name?: string}>  $dates */
+    public function withHolidays(string $country, int $year, array $dates): static
+    {
+        $this->holidayAnswers[strtoupper($country).':'.$year] = array_map(fn ($d) => [
+            'date' => is_array($d) ? $d['date'] : $d, 'name' => is_array($d) ? ($d['name'] ?? 'Holiday') : 'Holiday',
+            'local_name' => is_array($d) ? ($d['name'] ?? 'Holiday') : 'Holiday', 'observed' => false, 'declared' => false,
+        ], $dates);
+
+        return $this;
+    }
+
+    public function idNumber(string $number, ?string $type = null, ?string $country = null): array
+    {
+        $this->verifications[] = ['kind' => 'id_number', 'input' => $number];
+        $kind = $type !== null ? IdNumberTypes::find($type) : IdNumberTypes::personalFor($country ?? 'ZA');
+        if ($kind === null) {
+            throw new MailcheckApiException('Unknown type.', 422, [$type !== null ? 'type' : 'country' => ['Unknown type.']]);
+        }
+        $result = $kind->check($number);
+
+        return ['number' => $result->number, 'valid' => $result->valid, 'reason' => $result->reason, 'type' => $kind->type(), 'type_label' => $kind->label(),
+            'country' => $kind->country(), 'formatted' => $result->formatted, 'data' => $result->data];
+    }
+
+    public function bankAccount(array $account): array
+    {
+        $this->verifications[] = ['kind' => 'bank_account', 'input' => $account['iban'] ?? (($account['branch_code'] ?? '').' '.($account['account'] ?? ''))];
+        if (isset($account['iban'])) {
+            $check = Iban::check($account['iban']);
+
+            return ['type' => 'iban', 'country' => $check['country'], 'valid' => $check['valid'], 'reason' => $check['reason'],
+                'data' => $check['valid'] ? $check['data'] + ['bank' => null] : $check['data']];
+        }
+        if (! isset($account['branch_code'], $account['account'])) {
+            throw new MailcheckApiException('Send an IBAN, or a South African branch_code and account.', 422, ['iban' => ['Send an IBAN, or a South African branch_code and account.']]);
+        }
+        $check = SouthAfricanAccount::check($account['branch_code'], $account['account']);
+
+        return ['type' => 'za_account', 'country' => 'ZA', 'valid' => $check['valid'], 'reason' => $check['reason'], 'data' => $check['data']];
+    }
+
+    public function drivingLicence(?string $barcode = null, ?string $image = null, bool $card = false): array
+    {
+        $this->verifications[] = ['kind' => 'licence', 'input' => $image ?? $barcode];
+        $answer = $this->documentAnswers['licence'] ?? self::licenceAnswer();
+        if ($answer instanceof Throwable) {
+            throw $answer;
+        }
+
+        return $answer + ['source' => $image !== null ? 'image' : 'barcode'] + ($card ? ['card_png' => base64_encode('fake-card')] : []);
+    }
+
+    public function mrz(?string $mrz = null, ?string $image = null, bool $card = false): array
+    {
+        $this->verifications[] = ['kind' => 'mrz', 'input' => $image ?? $mrz];
+        if ($image !== null || isset($this->documentAnswers['mrz'])) {
+            $answer = $this->documentAnswers['mrz'] ?? new MailcheckApiException('No machine-readable zone was found.', 422);
+            if ($answer instanceof Throwable) {
+                throw $answer;
+            }
+
+            return $answer;
+        }
+        $lines = Mrz::find((string) $mrz) ?? [];
+        $parsed = $lines !== [] ? Mrz::parse($lines) : ['format' => 'unknown', 'valid' => false, 'reason' => 'format', 'checks' => [], 'data' => []];
+        $type = (string) ($parsed['data']['document_type'] ?? '');
+
+        return ['format' => $parsed['format'], 'document' => match ($type[0] ?? '') {
+            'P' => 'passport', 'I', 'A', 'C' => 'id_card', 'V' => 'visa', default => null
+        },
+            'valid' => $parsed['valid'], 'reason' => $parsed['reason'], 'checks' => $parsed['checks'], 'source' => 'text', 'mrz' => $lines,
+            'data' => $parsed['data'], 'reference' => 'VR-FAKE'] + ($card ? ['card_png' => base64_encode('fake-card')] : []);
+    }
+
+    public function saIdDocument(?string $barcode = null, ?string $image = null): array
+    {
+        $this->verifications[] = ['kind' => 'za_id_document', 'input' => $image ?? $barcode];
+        if ($image !== null || isset($this->documentAnswers['za_id_document'])) {
+            $answer = $this->documentAnswers['za_id_document'] ?? new MailcheckApiException('No ID number barcode was found.', 422);
+            if ($answer instanceof Throwable) {
+                throw $answer;
+            }
+
+            return $answer;
+        }
+        $id = (new SouthAfricanId)->check((string) $barcode);
+
+        return ['document' => 'id_book', 'valid' => $id->valid, 'reason' => $id->reason, 'source' => 'barcode', 'barcode_format' => null,
+            'id_number' => ['number' => $id->number, 'formatted' => $id->formatted, 'data' => $id->data], 'reference' => 'VR-FAKE'];
+    }
+
+    public function holidays(string $country, int $year): array
+    {
+        $this->verifications[] = ['kind' => 'calendar', 'input' => strtoupper($country)." {$year}"];
+
+        return $this->holidayAnswers[strtoupper($country).':'.$year] ?? [];
+    }
+
+    /** Assert a verification of this kind (id_number, bank_account, licence, mrz, za_id_document, calendar) was made ($times times). */
+    public function assertVerified(string $kind, int $times = 1, ?Closure $filter = null): void
+    {
+        $matches = array_filter($this->verifications, fn (array $v) => $v['kind'] === $kind && ($filter === null || $filter($v['input'])));
+
+        Assert::assertCount($times, $matches, "Unexpected number of {$kind} verifications.");
+    }
+
+    public function assertNothingVerified(): void
+    {
+        Assert::assertSame([], array_filter($this->verifications, fn (array $v) => $v['kind'] !== 'calendar'), 'Something was verified unexpectedly.');
+    }
+
+    /**
+     * A made-up licence card, as drivingLicence() answers by default.
+     *
+     * @return array<string, mixed>
+     */
+    public static function licenceAnswer(): array
+    {
+        return [
+            'type' => 'za_card', 'valid' => true, 'reason' => null, 'checks' => [], 'trustworthy' => true, 'expired' => false,
+            'data' => ['kind' => 'card', 'version' => 2, 'licence_number' => '0000000002FG', 'licence_country' => 'ZA', 'surname' => 'SAMPLE',
+                'initials' => 'CDE', 'id_number' => '8012310000085', 'id_type' => '02', 'id_country' => 'ZA', 'birth_date' => '1980-12-31',
+                'gender' => '02', 'sex' => 'female', 'valid_from' => '2023-01-15', 'valid_to' => '2028-01-14', 'issue_number' => '01',
+                'vehicle_codes' => [['code' => 'B', 'vehicle_restriction' => '0', 'first_issue' => '2002-03-04']],
+                'driver_restrictions' => '00', 'prdp_categories' => [], 'prdp_expiry' => null],
+            'id_number' => ['valid' => true, 'reason' => null, 'data' => ['date_of_birth' => '1980-12-31', 'sex' => 'female', 'citizenship' => 'citizen']],
+            'reference' => 'VR-FAKE', 'portrait' => null,
+        ];
     }
 }

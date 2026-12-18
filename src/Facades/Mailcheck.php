@@ -31,6 +31,17 @@ use MailcheckerTools\Testing\FakeMailcheckClient;
  * @method static array<string, mixed> link(string $code, int $days = 30)
  * @method static array<string, mixed> updateLink(string $code, array{url?: string, expires_at?: \DateTimeInterface|string|null, disabled?: bool} $changes)
  * @method static void deleteLink(string $code)
+ * @method static array<string, mixed> idNumber(string $number, ?string $type = null, ?string $country = null)
+ * @method static array<string, mixed> bankAccount(array{iban?: string, branch_code?: string, account?: string, country?: string} $account)
+ * @method static array<string, mixed> iban(string $iban)
+ * @method static array<string, mixed> drivingLicence(?string $barcode = null, ?string $image = null, bool $card = false)
+ * @method static array<string, mixed> mrz(?string $mrz = null, ?string $image = null, bool $card = false)
+ * @method static array<string, mixed> saIdDocument(?string $barcode = null, ?string $image = null)
+ * @method static list<array{date: string, name: string, local_name: string, observed: bool, declared: bool}> holidays(string $country, int $year)
+ * @method static bool isWorkingDay(string $country, \DateTimeInterface|string $date)
+ * @method static string addWorkingDays(string $country, \DateTimeInterface|string $date, int $days)
+ * @method static string nextWorkingDay(string $country, \DateTimeInterface|string $date)
+ * @method static int workingDaysBetween(string $country, \DateTimeInterface|string $from, \DateTimeInterface|string $to)
  *
  * @see MailcheckClient
  */

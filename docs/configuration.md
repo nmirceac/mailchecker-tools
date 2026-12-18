@@ -33,6 +33,7 @@ MAILCHECKER_API_TOKEN=12|mc_…
 | `links:create` | making [short links](links.md) |
 | `links:read` | listing links and reading their clicks |
 | `links:manage` | changing and deleting links |
+| `verify:check` | [verification](verification.md): ID numbers, bank accounts, documents, holidays |
 
 A call without its ability fails with status 403. The token works on every worker.
 
@@ -171,6 +172,7 @@ the config: `php artisan vendor:publish --tag=mailchecker-tools-config`.
 | `MAILCHECKER_ICONS_TABLE` | `mailchecker_icons` | its table (set before migrating) |
 | `MAILCHECKER_ICONS_CONNECTION` | your default | its database connection |
 | `MAILCHECKER_LINKS_STORE` | `false` | keep short links in [a table of your own](links.md#a-table-of-your-links) |
+| `MAILCHECKER_HOLIDAYS_CACHE_DAYS` | `30` | how long a country's holidays for a year are kept ([holidays](verification.md#holidays-and-working-days)) |
 | `MAILCHECKER_LINKS_TABLE` | `mailchecker_links` | its table (set before migrating) |
 | `MAILCHECKER_LINKS_CONNECTION` | your default | its database connection |
 

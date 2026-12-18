@@ -1,0 +1,24 @@
+{
+    "about": "Bank account cases shared by the app (tests/Feature/Verification/BankAccountTest) and mailchecker-tools' local rules: keep the two copies identical. Every account is made up (SWIFT's registry examples, or built with the check digits); none belongs to anyone. 'data' lists the fields to compare.",
+    "cases": [
+        {"iban": "RO49AAAA1B31007593840000", "valid": true, "data": {"country_name": "Romania", "check_digits": "49", "bank_code": "AAAA", "branch_code": null, "sepa": true, "print": "RO49 AAAA 1B31 0075 9384 0000", "bank": {"code": "AAAA", "name": null, "bic": null}}},
+        {"iban": "ro70 btrl 0001 2345 6789 0123", "valid": true, "data": {"iban": "RO70BTRL0001234567890123", "bank_code": "BTRL", "bank": {"code": "BTRL", "name": "Banca Transilvania", "bic": "BTRLRO22"}}},
+        {"iban": "RO67TREZ7005069XXX012345", "valid": true, "data": {"bank": {"code": "TREZ", "name": "Trezoreria Statului (State Treasury)", "bic": "TREZROBU"}}},
+        {"iban": "RO69RNCB0082044111110001", "valid": true, "data": {"bank_code": "RNCB"}},
+        {"iban": "GB29NWBK60161331926819", "valid": true, "data": {"country_name": "United Kingdom", "bank_code": "NWBK", "branch_code": "601613", "bban": "NWBK60161331926819", "bank": null}},
+        {"iban": "RO70BTRL0001234567890124", "valid": false, "reason": "checksum"},
+        {"iban": "RO71BTRL0001234567890123", "valid": false, "reason": "checksum"},
+        {"iban": "RO70BTRL000123456789012", "valid": false, "reason": "length"},
+        {"iban": "XX70BTRL0001234567890123", "valid": false, "reason": "bad_country"},
+        {"iban": "RO70BTR10001234567890123", "valid": false, "reason": "format"},
+        {"iban": "not an iban", "valid": false, "reason": "format"},
+
+        {"branch_code": "250655", "account": "62000000000", "valid": true, "data": {"bank": "FNB", "universal_branch_code": true, "cdv_checked": false}},
+        {"branch_code": "470010", "account": "1234 567 890", "valid": true, "data": {"bank": "Capitec", "account": "1234567890"}},
+        {"branch_code": "123456", "account": "1234567", "valid": true, "data": {"bank": null, "universal_branch_code": false}},
+        {"branch_code": "25065", "account": "62000000000", "valid": false, "reason": "bad_branch_code"},
+        {"branch_code": "250655", "account": "62A00000000", "valid": false, "reason": "not_digits"},
+        {"branch_code": "250655", "account": "12345", "valid": false, "reason": "length"},
+        {"branch_code": "250655", "account": "123456789012", "valid": false, "reason": "length"}
+    ]
+}

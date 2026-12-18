@@ -1,0 +1,26 @@
+{
+    "about": "MRZ cases shared by the app (tests/Unit/Verification/MrzTest) and mailchecker-tools' local rule: keep the two copies identical. ICAO Doc 9303's specimens (Utopia, ERIKSSON ANNA MARIA), and Romanian documents made up with computed check digits; none belongs to anyone. 'data' lists fields to compare; 'today' is the day the cases assume.",
+    "today": "2026-12-18",
+    "cases": [
+        {"name": "TD3 specimen", "mrz": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10", "format": "TD3", "valid": true,
+            "data": {"document_type": "P", "issuing_country": "UTO", "surname": "ERIKSSON", "given_names": "ANNA MARIA", "document_number": "L898902C3", "nationality": "UTO", "date_of_birth": "1974-08-12", "sex": "female", "expiry_date": "2012-04-15", "expired": true, "personal_number": "ZE184226B"}},
+        {"name": "TD1 specimen", "mrz": "I<UTOD231458907<<<<<<<<<<<<<<<\n7408122F1204159UTO<<<<<<<<<<<6\nERIKSSON<<ANNA<MARIA<<<<<<<<<<", "format": "TD1", "valid": true,
+            "data": {"document_number": "D23145890", "date_of_birth": "1974-08-12", "surname": "ERIKSSON", "given_names": "ANNA MARIA"}},
+        {"name": "TD2 specimen", "mrz": "I<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<\nD231458907UTO7408122F1204159<<<<<<<6", "format": "TD2", "valid": true,
+            "data": {"document_number": "D23145890", "expiry_date": "2012-04-15"}},
+        {"name": "TD3 with spaces and OCR's O for 0", "mrz": "P<UTO ERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO74O8122F12O4159ZE184226B<<<<<1O", "format": "TD3", "valid": true,
+            "data": {"date_of_birth": "1974-08-12"}},
+        {"name": "TD3 inside other text", "mrz": "PASSPORT\nSome other line\nP<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10\n", "format": "TD3", "valid": true, "data": {}},
+        {"name": "TD3 date of birth altered", "mrz": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408132F1204159ZE184226B<<<<<10", "format": "TD3", "valid": false, "reason": "checksum",
+            "checks": {"document_number": true, "date_of_birth": false, "expiry_date": true, "personal_number": true, "composite": false}},
+        {"name": "Romanian passport, CNP matches", "mrz": "P<ROUPOPESCU<<ION<<<<<<<<<<<<<<<<<<<<<<<<<<<\n0512345673ROU6306151M30010191630615123457<46", "format": "TD3", "valid": true,
+            "data": {"issuing_country": "ROU", "surname": "POPESCU", "given_names": "ION", "date_of_birth": "1963-06-15", "sex": "male", "personal_number": "1630615123457"},
+            "cnp": {"number": "1630615123457", "valid": true, "matches_mrz": true}},
+        {"name": "Romanian ID card (TD2), CNP rebuilt", "mrz": "IDROUIONESCU<<MARIA<ELENA<<<<<<<<<<<\nAB123456<4ROU9503157F290315024000190", "format": "TD2", "valid": true,
+            "data": {"document_type": "ID", "series": "AB", "series_number": "123456", "given_names": "MARIA ELENA", "optional_data": "2400019"},
+            "cnp": {"number": "2950315400019", "valid": true, "matches_mrz": true}},
+        {"name": "Romanian ID card, sex not the CNP's (no check digit covers it)", "mrz": "IDROUIONESCU<<MARIA<ELENA<<<<<<<<<<<\nAB123456<4ROU9503157M290315024000190", "format": "TD2", "valid": true,
+            "cnp": {"number": "2950315400019", "valid": true, "matches_mrz": false}},
+        {"name": "Not an MRZ", "mrz": "hello world", "format": null, "valid": false}
+    ]
+}

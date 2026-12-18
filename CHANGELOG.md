@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.12 (2026-12-18), pre-release
+
+Verification. Needs the Mail Checker release of 2026-12-18 or later and the token ability `verify:check` (granted to existing tokens). Docs: `docs/verification.md`.
+
+- `Mailcheck::idNumber($number, $type = null, $country = null)`: South African ID and income tax numbers, Romanian CNP and CUI, Bulgarian EGN; valid or not (and why) and what the digits say.
+- `Mailcheck::bankAccount([...])` and `iban($iban)`: IBANs (SWIFT's registry, bank and branch codes, SEPA, Romanian bank names) and South African accounts (the bank from its universal branch code).
+- `Mailcheck::mrz($mrz = null, $image = null, $card = false)`: passports and ID cards from their machine-readable zone, as text or a photo or scan; Romanian CNPs checked against it.
+- `Mailcheck::drivingLicence($barcode = null, $image = null, $card = false)`: South African driving licences (cards with the portrait, temporary and learner's licences) from the barcode's bytes or a photo or scan; `saIdDocument()` for an ID book's barcode.
+- `Mailcheck::holidays($country, $year)`, `isWorkingDay()`, `addWorkingDays()`, `nextWorkingDay()`, `workingDaysBetween()`: South Africa and Romania; a year is asked once and cached (`MAILCHECKER_HOLIDAYS_CACHE_DAYS`), the rest worked out locally.
+- Validation rules without a call: `IdNumber`, `Iban`, `SouthAfricanBankAccount`, `Mrz`, tested against the Mail Checker's own cases.
+- Photos and scans are sent as multipart uploads with a longer timeout (`MailcheckClient::UPLOAD_TIMEOUT`, 45 s).
+- `Mailcheck::fake()`: every new call, `withDocuments()`, `withHolidays()`, `assertVerified()`, `assertNothingVerified()`.
+
 ## 0.0.11 (2026-12-17), pre-release
 
 Exchange rates from the ECB and BNR, and monthly averages. Needs the Mail Checker release of 2026-12-17 or later (older ones ignore `source` and `month`).

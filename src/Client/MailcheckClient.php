@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use MailcheckerTools\Storage\IconStore;
 use MailcheckerTools\Storage\LinkStore;
+use MailcheckerTools\Verification\WorkingDays;
 use Throwable;
 
 /**
@@ -806,6 +807,145 @@ class MailcheckClient
     }
 
     /**
+     * Seconds for a call that sends a photo or scan: the Mail Checker reads it (a few seconds, more for a PDF).
+     */
+    public const UPLOAD_TIMEOUT = 45;
+
+    /**
+     * An ID number: valid or not (and why), and what its digits say (POST /api/v2/id-numbers, token ability
+     * verify:check). Types: za_id, za_tax, ro_cnp, ro_cui, bg_egn; without one, the number for people of $country
+     * (else the application's default country). The rule MailcheckerTools\Rules\IdNumber checks the same without
+     * a call.
+     *
+     * @return array{number: string, valid: bool, reason: string|null, type: string, type_label: string, country: string, formatted: string|null, data: array<string, mixed>}
+     */
+    public function idNumber(string $number, ?string $type = null, ?string $country = null): array
+    {
+        return (array) $this->request('post', 'id-numbers', array_filter(['number' => $number, 'type' => $type, 'country' => $country], fn ($v) => $v !== null))->json('data');
+    }
+
+    /**
+     * A bank account: an IBAN (['iban' => …]) or a South African one (['branch_code' => …, 'account' => …])
+     * (POST /api/v2/bank-accounts). Romanian banks' names and BICs come with it.
+     *
+     * @param  array{iban?: string, branch_code?: string, account?: string, country?: string}  $account
+     * @return array{type: string, country: string|null, valid: bool, reason: string|null, data: array<string, mixed>}
+     */
+    public function bankAccount(array $account): array
+    {
+        return (array) $this->request('post', 'bank-accounts', $account)->json('data');
+    }
+
+    /**
+     * @return array{type: string, country: string|null, valid: bool, reason: string|null, data: array<string, mixed>}
+     */
+    public function iban(string $iban): array
+    {
+        return $this->bankAccount(['iban' => $iban]);
+    }
+
+    /**
+     * A South African driving licence from its PDF417 barcode's raw bytes (base64), or a photo or scan of it (a file
+     * path: JPEG, PNG, WebP or PDF) (POST /api/v2/driving-licences). $card adds card_png: the decoded data laid out
+     * like the card.
+     *
+     * @return array<string, mixed>
+     */
+    public function drivingLicence(?string $barcode = null, ?string $image = null, bool $card = false): array
+    {
+        return $this->document('driving-licences', ['barcode' => $barcode, 'card' => $card], $image);
+    }
+
+    /**
+     * A passport or ID card from its machine-readable zone (the lines, as text) or a photo or scan (a file path)
+     * (POST /api/v2/mrz). The rule MailcheckerTools\Rules\Mrz checks text without a call.
+     *
+     * @return array<string, mixed>
+     */
+    public function mrz(?string $mrz = null, ?string $image = null, bool $card = false): array
+    {
+        return $this->document('mrz', ['mrz' => $mrz, 'card' => $card], $image);
+    }
+
+    /**
+     * A South African ID book's barcode (the ID number), from a photo or scan (a file path) or the barcode's text
+     * (POST /api/v2/za-id-documents).
+     *
+     * @return array<string, mixed>
+     */
+    public function saIdDocument(?string $barcode = null, ?string $image = null): array
+    {
+        return $this->document('za-id-documents', ['barcode' => $barcode], $image);
+    }
+
+    /**
+     * A country's public holidays in a year (ZA from 1995, RO from 2005): asked once and cached
+     * (mailchecker.holidays_cache_days), so the working-day methods below answer without a call.
+     *
+     * @return list<array{date: string, name: string, local_name: string, observed: bool, declared: bool}>
+     */
+    public function holidays(string $country, int $year): array
+    {
+        $country = strtoupper($country);
+        $fetch = fn () => array_values((array) $this->request('get', "holidays/{$country}/{$year}")->json('data.holidays'));
+        $days = (int) config('mailchecker.verification.holidays_cache_days', 30);
+
+        try {
+            return $days > 0 ? Cache::remember("mailchecker-tools:holidays:{$country}:{$year}", now()->addDays($days), $fetch) : $fetch();
+        } catch (MailcheckApiException $e) {
+            throw $e;
+        } catch (Throwable) {
+            return $fetch();   // a cache that doesn't work: ask every time
+        }
+    }
+
+    public function isWorkingDay(string $country, DateTimeInterface|string $date): bool
+    {
+        return $this->workingDays()->isWorkingDay($country, $date);
+    }
+
+    /** The $days-th working day after $date (negative: before it; 0: $date if it works, else the next), Y-m-d. */
+    public function addWorkingDays(string $country, DateTimeInterface|string $date, int $days): string
+    {
+        return $this->workingDays()->add($country, $date, $days);
+    }
+
+    public function nextWorkingDay(string $country, DateTimeInterface|string $date): string
+    {
+        return $this->workingDays()->add($country, $date, 1);
+    }
+
+    /** Working days from $from to $to, both included (negative when $to is earlier). */
+    public function workingDaysBetween(string $country, DateTimeInterface|string $from, DateTimeInterface|string $to): int
+    {
+        return $this->workingDays()->between($country, $from, $to);
+    }
+
+    protected function workingDays(): WorkingDays
+    {
+        return new WorkingDays(fn (string $country, int $year) => $this->holidays($country, $year));
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    protected function document(string $path, array $fields, ?string $image): array
+    {
+        $fields = array_filter($fields, fn ($v) => $v !== null);
+        if ($image !== null) {
+            if (! is_file($image) || ! is_readable($image)) {
+                throw new MailcheckApiException("Cannot read {$image}.", 422, ['image' => ["Cannot read {$image}."]]);
+            }
+            unset($fields['barcode'], $fields['mrz']);
+
+            return (array) $this->request('post', $path, $fields, self::UPLOAD_TIMEOUT, $image)->json('data');
+        }
+
+        return (array) $this->request('post', $path, $fields)->json('data');
+    }
+
+    /**
      * @param  array<string, mixed>  $filters
      * @return array{data: list<array<string, mixed>>, next_cursor: string|null}
      */
@@ -831,7 +971,7 @@ class MailcheckClient
      * @param  array<string, mixed>  $data
      * @param  int|null  $timeout  seconds, instead of the default (sized for a sync check)
      */
-    protected function request(string $method, string $path, array $data = [], ?int $timeout = null): Response
+    protected function request(string $method, string $path, array $data = [], ?int $timeout = null, ?string $file = null): Response
     {
         if ($this->baseUrls === []) {
             throw new MailcheckApiException('MAILCHECKER_HOSTS has no valid host.', 400);
@@ -848,7 +988,7 @@ class MailcheckClient
 
         while (true) {
             $baseUrl = $order[$index];
-            $last = $this->attempt($baseUrl, $method, $path, $data, $timeout);
+            $last = $this->attempt($baseUrl, $method, $path, $data, $timeout, $file);
             if ($last instanceof Response && $last->successful()) {
                 return $last;
             }
@@ -882,9 +1022,15 @@ class MailcheckClient
     /**
      * @param  array<string, mixed>  $data
      */
-    protected function attempt(string $baseUrl, string $method, string $path, array $data, ?int $timeout): Response|ConnectionException
+    protected function attempt(string $baseUrl, string $method, string $path, array $data, ?int $timeout, ?string $file = null): Response|ConnectionException
     {
         try {
+            if ($file !== null) {
+                // A photo or scan, sent as a multipart upload (read again for each worker tried).
+                return $this->http($baseUrl, $timeout)->asMultipart()->attach('image', (string) file_get_contents($file), basename($file))
+                    ->post($path, array_map(fn ($v) => is_bool($v) ? ($v ? '1' : '0') : (string) $v, $data));
+            }
+
             return $this->http($baseUrl, $timeout)->{$method}($path, $data);
         } catch (ConnectionException $e) {
             return $e;

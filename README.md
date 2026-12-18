@@ -35,6 +35,7 @@ errors and how to test.
 | [Exchange rates](docs/exchange-rates.md) | daily rates between ten currencies, today or any past day |
 | [Icons](docs/icons.md) | **a gallery of examples with the images they produce**, every parameter, your own icons |
 | [Short links](docs/links.md) | making links, one per recipient, QR codes, click statistics, changing and deleting |
+| [Verification](docs/verification.md) | ID numbers, bank accounts, passports and ID cards, SA driving licences and ID books, holidays and working days; validation rules without a call |
 | [Configuration](docs/configuration.md) | token abilities, servers and failover, timeouts, limits, errors, every setting and command |
 | [Testing your app](docs/testing.md) | `Mailcheck::fake()` for every feature |
 
@@ -254,6 +255,21 @@ Mail Checker send each link's clicks to your webhook, which keeps the rows up to
 From the command line: `php artisan mailchecker:shorten "https://example.com/offer?id=1" [--reference=sms-42]`.
 
 More: [references and unique links, QR codes, every statistic, changing and deleting](docs/links.md).
+
+## Verification
+
+```php
+Mailcheck::idNumber('8001015009087');                     // a South African ID: date of birth, sex, citizenship
+Mailcheck::iban('RO49 AAAA 1B31 0075 9384 0000');          // country, bank code, SEPA; Romanian bank names
+Mailcheck::mrz(image: '/path/to/passport.jpg');            // a passport's or ID card's MRZ, from text or a photo
+Mailcheck::drivingLicence(barcode: $bytesFromAScanner);   // a South African licence, with the portrait
+Mailcheck::addWorkingDays('ZA', '2026-12-18', 5);          // '2026-12-28', holidays known
+```
+
+Rules that check without a call: `new IdNumber('za_id')`, `new Iban`, `new SouthAfricanBankAccount('branch_code')`,
+`new Mrz`.
+
+More: [every type and field, photos, holidays, the rules](docs/verification.md).
 
 ## Testing your app
 

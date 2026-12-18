@@ -136,4 +136,13 @@ return [
         'connection' => env('MAILCHECKER_LINKS_CONNECTION'),
         'table' => env('MAILCHECKER_LINKS_TABLE', 'mailchecker_links'),
     ],
+
+    /*
+     * Verification: ID numbers, documents, bank accounts, holidays and working days.
+     */
+    'verification' => [
+        // A country's holidays for a year are asked once and kept this long (a government can declare a day, such
+        // as an election day, during the year): isWorkingDay(), addWorkingDays() and the rest answer from them.
+        'holidays_cache_days' => (int) env('MAILCHECKER_HOLIDAYS_CACHE_DAYS', 30),
+    ],
 ];

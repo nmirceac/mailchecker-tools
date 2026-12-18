@@ -1,0 +1,51 @@
+{
+    "about": "ID number cases shared by the app (tests/Unit/Verification/IdNumberTypesTest) and mailchecker-tools' local rules: keep the two copies identical. Every number is made up (python-stdnum's doctest examples, or built with the check digit); none belongs to a person. 'data' is compared without 'age', which depends on the day; 'today' is the day the cases assume.",
+    "today": "2026-12-18",
+    "cases": [
+        {"type": "za_id", "number": "8001015009087", "valid": true, "formatted": "800101 5009 08 7", "data": {"date_of_birth": "1980-01-01", "sex": "male", "citizenship": "citizen"}},
+        {"type": "za_id", "number": "7503305044089", "valid": true, "data": {"date_of_birth": "1975-03-30", "sex": "male", "citizenship": "citizen"}},
+        {"type": "za_id", "number": "800101 5009 08 7", "valid": true, "normalized": "8001015009087"},
+        {"type": "za_id", "number": "8001010009082", "valid": true, "data": {"date_of_birth": "1980-01-01", "sex": "female", "citizenship": "citizen"}},
+        {"type": "za_id", "number": "8001015009186", "valid": true, "data": {"citizenship": "permanent_resident"}},
+        {"type": "za_id", "number": "8001015009285", "valid": true, "data": {"citizenship": "refugee"}},
+        {"type": "za_id", "number": "2612315009084", "valid": true, "data": {"date_of_birth": "1926-12-31"}},
+        {"type": "za_id", "number": "1006155009083", "valid": true, "data": {"date_of_birth": "2010-06-15"}},
+        {"type": "za_id", "number": "0102295009082", "valid": false, "reason": "bad_date"},
+        {"type": "za_id", "number": "7513305044089", "valid": false, "reason": "bad_date"},
+        {"type": "za_id", "number": "8001015009384", "valid": false, "reason": "bad_citizenship"},
+        {"type": "za_id", "number": "7503305044088", "valid": false, "reason": "checksum"},
+        {"type": "za_id", "number": "8503305044089", "valid": false, "reason": "checksum"},
+        {"type": "za_id", "number": "750330504408", "valid": false, "reason": "length"},
+        {"type": "za_id", "number": "75033050440A9", "valid": false, "reason": "not_digits"},
+
+        {"type": "za_tax", "number": "0001339050", "valid": true, "formatted": "0001/339/05/0"},
+        {"type": "za_tax", "number": "0001339051", "valid": false, "reason": "checksum"},
+        {"type": "za_tax", "number": "4001339050", "valid": false, "reason": "bad_first_digit"},
+        {"type": "za_tax", "number": "000133905", "valid": false, "reason": "length"},
+
+        {"type": "ro_cnp", "number": "1630615123457", "valid": true, "data": {"date_of_birth": "1963-06-15", "sex": "male", "resident": "romanian", "county": {"code": "12", "name": "Cluj"}}},
+        {"type": "ro_cnp", "number": "2950315400019", "valid": true, "data": {"date_of_birth": "1995-03-15", "sex": "female", "resident": "romanian", "county": {"code": "40", "name": "București"}}},
+        {"type": "ro_cnp", "number": "1800101461230", "valid": true, "data": {"county": {"code": "46", "name": "București, Sector 6"}}},
+        {"type": "ro_cnp", "number": "5021231123454", "valid": true, "data": {"date_of_birth": "2002-12-31", "sex": "male"}},
+        {"type": "ro_cnp", "number": "6000229123455", "valid": true, "data": {"date_of_birth": "2000-02-29", "sex": "female"}},
+        {"type": "ro_cnp", "number": "7040301700124", "valid": true, "data": {"date_of_birth": "2004-03-01", "sex": "male", "resident": "foreign_resident", "county": {"code": "70", "name": "Any county"}}},
+        {"type": "ro_cnp", "number": "9000101700013", "valid": true, "data": {"date_of_birth": "2000-01-01", "sex": null, "resident": "foreigner"}},
+        {"type": "ro_cnp", "number": "1490101491230", "valid": false, "reason": "bad_county"},
+        {"type": "ro_cnp", "number": "0530101123454", "valid": false, "reason": "bad_first_digit"},
+        {"type": "ro_cnp", "number": "5520101123455", "valid": false, "reason": "bad_date"},
+        {"type": "ro_cnp", "number": "1630615123458", "valid": false, "reason": "checksum"},
+
+        {"type": "ro_cui", "number": "18547290", "valid": true, "formatted": "RO18547290", "data": {"ro_prefix": false}},
+        {"type": "ro_cui", "number": "RO 185 472 90", "valid": true, "normalized": "18547290", "data": {"ro_prefix": true}},
+        {"type": "ro_cui", "number": "18547291", "valid": false, "reason": "checksum"},
+        {"type": "ro_cui", "number": "0185472", "valid": false, "reason": "bad_first_digit"},
+        {"type": "ro_cui", "number": "1", "valid": false, "reason": "length"},
+        {"type": "ro_cui", "number": "12345678901", "valid": false, "reason": "length"},
+
+        {"type": "bg_egn", "number": "8032056031", "valid": true, "data": {"date_of_birth": "1880-12-05", "sex": "female"}},
+        {"type": "bg_egn", "number": "7501020018", "valid": true, "data": {"date_of_birth": "1975-01-02", "sex": "female"}},
+        {"type": "bg_egn", "number": "0745101235", "valid": true, "data": {"date_of_birth": "2007-05-10", "sex": "female"}},
+        {"type": "bg_egn", "number": "7501020019", "valid": false, "reason": "checksum"},
+        {"type": "bg_egn", "number": "7513020018", "valid": false, "reason": "bad_date"}
+    ]
+}
