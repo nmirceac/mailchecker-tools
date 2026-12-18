@@ -1252,6 +1252,48 @@ class MailcheckClient
     }
 
     /**
+     * A Romanian company from ANAF's public register (GET /api/v2/companies/ro/{cui}, token ability verify:check):
+     * name, address, registration, CAEN, VAT and its periods, VAT on collection, split VAT, inactive, both addresses;
+     * with $financials the last three filed years of its financial statements (turnover, net profit or loss,
+     * employees, equity, … in lei). An invalid CUI is an answer with valid false (ANAF isn't asked); one ANAF doesn't
+     * know has found false. A first lookup with financials takes a few seconds (ANAF allows one request a second).
+     *
+     * @return array{cui: string, valid: bool, reason: string|null, found: bool|null, company: array<string, mixed>|null, financials: list<array<string, mixed>>|null, stale: bool, fetched_at: string|null}
+     */
+    public function company(string $cui, bool $financials = false, ?string $date = null): array
+    {
+        $query = array_filter(['financials' => $financials ? 1 : null, 'date' => $date], fn ($v) => $v !== null);
+
+        /** @var array{cui: string, valid: bool, reason: string|null, found: bool|null, company: array<string, mixed>|null, financials: list<array<string, mixed>>|null, stale: bool, fetched_at: string|null} */
+        return (array) $this->request('get', 'companies/ro/'.rawurlencode(trim($cui)), $query, timeout: 45)->json('data');
+    }
+
+    /**
+     * Up to 100 Romanian companies in one call (POST /api/v2/companies/ro/batch), answered in the order given, each as
+     * company() answers it without financials.
+     *
+     * @param  list<string>  $cuis
+     * @return list<array<string, mixed>>
+     */
+    public function companies(array $cuis, ?string $date = null): array
+    {
+        return array_values((array) $this->request('post', 'companies/ro/batch', array_filter(['cuis' => $cuis, 'date' => $date], fn ($v) => $v !== null), timeout: 45)->json('data'));
+    }
+
+    /**
+     * An EU VAT number checked with VIES (GET /api/v2/vat-numbers/{number}): valid, and the name and address where the
+     * member state gives them. $requester (your own EU VAT number) gets VIES's consultation_number, proof of the check.
+     * VIES or the member state being down is a MailcheckApiException (503) whose reason is VIES's (MS_UNAVAILABLE, …).
+     *
+     * @return array{vat_number: string, country: string|null, number: string|null, valid: bool, reason: string|null, name: string|null, address: string|null, consultation_number: string|null, checked_at: string|null, stale: bool}
+     */
+    public function vatNumber(string $vatNumber, ?string $requester = null): array
+    {
+        /** @var array{vat_number: string, country: string|null, number: string|null, valid: bool, reason: string|null, name: string|null, address: string|null, consultation_number: string|null, checked_at: string|null, stale: bool} */
+        return (array) $this->request('get', 'vat-numbers/'.rawurlencode((string) preg_replace('/\s+/', '', $vatNumber)), array_filter(['requester' => $requester]), timeout: 30)->json('data');
+    }
+
+    /**
      * A report on a domain (POST /api/v2/domain-reports, token ability domains:report): dns, mail (MX, SPF, DMARC,
      * DKIM, MTA-STS, TLS-RPT, catch-all), web (http and https followed, the certificate), safety, registration (RDAP)
      * and findings (problem, warning, info, ok), and with $webshot a picture of the homepage. Waits for it (up to 30

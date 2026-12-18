@@ -412,6 +412,33 @@ work out their answers from it, without a call. A day the government declares du
 cache expires; clear the key `mailchecker-tools:holidays:{country}:{year}` to have it at once. Romania's bridge days
 for a year are usually decided by 15 January.
 
+## Companies and VAT numbers
+
+```php
+$answer = Mailcheck::company('RO1590082');                  // ANAF's register: name, address, registration, VAT, inactive…
+$answer = Mailcheck::company('1590082', financials: true);   // and the last three filed years of financial statements
+Mailcheck::companies(['1590082', '14399840']);               // up to 100 in one call
+Mailcheck::vatNumber('DE123456789');                         // VIES: valid, and name and address where the country gives them
+Mailcheck::vatNumber('RO1590082', requester: 'RO14399840');  // with VIES's consultation number, proof of the check
+```
+
+`company()` returns `cui`, `valid` and `reason` (the CUI's own check: an invalid one is never asked of ANAF), `found`,
+`company` and `financials`, `stale` (ANAF couldn't be reached: an answer up to 30 days old) and `fetched_at`.
+`company` holds `name`, `address`, `registration_number`, `registration`, `registered_on`, `caen`, `legal_form`,
+`organisation`, `ownership`, `tax_office`, `phone`, `postal_code`, `e_invoice_register` (`listed`, `since`: ANAF's RO
+e-Factura register of those who opted in early), `vat` (`registered`, `periods`), `vat_on_collection`, `split_vat`,
+`inactive` (`active`, `since`, `reactivated_on`, `deregistered_on`), `head_office` and `fiscal_address` (`street`,
+`number`, `locality`, `county`, `county_code`, `country`, `details`, `postal_code`). Each year of `financials` has
+`year`, `template` (`standard`, or `other` for insurers, banks, non-profits), `caen`, `turnover`, `total_revenue`,
+`total_expenses`, `gross_profit`, `gross_loss`, `net_profit`, `net_loss`, `employees`, `fixed_assets`,
+`current_assets`, `debts`, `equity` (lei; null where the form has none) and `indicators` (ANAF's own list).
+
+`vatNumber()` returns `vat_number`, `country`, `number`, `valid`, `reason` (`format`, `country`: not a VIES member
+state, `not_registered`), `name`, `address`, `consultation_number`, `checked_at`, `stale`. VIES or a member state being
+down is a `MailcheckApiException` with status 503 and VIES's `reason` (`MS_UNAVAILABLE`, `MS_MAX_CONCURRENT_REQ`, …).
+
+In tests: `Mailcheck::fake()->withCompanies(['1590082' => ['name' => 'EXEMPLU SA']])->withVatNumbers(['DE123456789' => true])`.
+
 ## Validation rules (no call)
 
 These rules hold the Mail Checker's own rules and are tested against its cases, so a value they pass, the API passes too.

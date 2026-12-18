@@ -1300,6 +1300,60 @@ class FakeMailcheckClient extends MailcheckClient
         Assert::assertSame([], $this->pagesWatched, 'A page was watched unexpectedly.');
     }
 
+    /** @var array<string, array<string, mixed>> scripted companies by CUI (withCompanies) */
+    public array $companyAnswers = [];
+
+    /** @var array<string, array<string, mixed>> scripted VAT numbers (withVatNumbers) */
+    public array $vatAnswers = [];
+
+    /** @param  array<string, array<string, mixed>>  $companies  CUI => the company's fields (name, …) */
+    public function withCompanies(array $companies): static
+    {
+        foreach ($companies as $cui => $company) {
+            $this->companyAnswers[(string) preg_replace('/^RO/i', '', (string) $cui)] = $company;
+        }
+
+        return $this;
+    }
+
+    /** @param  array<string, bool|array<string, mixed>>  $numbers  VAT number => valid, or the answer's fields */
+    public function withVatNumbers(array $numbers): static
+    {
+        foreach ($numbers as $number => $answer) {
+            $this->vatAnswers[strtoupper((string) $number)] = is_array($answer) ? $answer : ['valid' => $answer];
+        }
+
+        return $this;
+    }
+
+    public function company(string $cui, bool $financials = false, ?string $date = null): array
+    {
+        $this->verifications[] = ['kind' => 'company', 'input' => $cui];
+        $number = (string) preg_replace('/^RO/i', '', (string) preg_replace('/[\s.]/', '', $cui));
+        $company = $this->companyAnswers[$number] ?? null;
+
+        return ['cui' => $number, 'valid' => ctype_digit($number) && strlen($number) <= 10, 'reason' => ctype_digit($number) ? ($company === null ? 'not_found' : null) : 'format',
+            'found' => ctype_digit($number) ? $company !== null : null, 'company' => $company !== null ? ['cui' => $number] + $company : null,
+            'financials' => $financials && $company !== null ? [] : null, 'stale' => false, 'fetched_at' => now()->utc()->format('Y-m-d\TH:i:s\Z')];
+    }
+
+    public function companies(array $cuis, ?string $date = null): array
+    {
+        return array_map(fn (string $cui) => $this->company($cui, false, $date), $cuis);
+    }
+
+    public function vatNumber(string $vatNumber, ?string $requester = null): array
+    {
+        $this->verifications[] = ['kind' => 'vat', 'input' => $vatNumber];
+        $vat = strtoupper((string) preg_replace('/[\s.\-]/', '', $vatNumber));
+        $answer = $this->vatAnswers[$vat] ?? ['valid' => false];
+        $valid = (bool) ($answer['valid'] ?? false);
+
+        return ['vat_number' => $vat, 'country' => substr($vat, 0, 2), 'number' => substr($vat, 2), 'valid' => $valid, 'reason' => $valid ? null : 'not_registered',
+            'name' => $answer['name'] ?? null, 'address' => $answer['address'] ?? null, 'consultation_number' => $requester !== null && $valid ? 'WAPIFAKE0000001' : null,
+            'checked_at' => now()->utc()->format('Y-m-d\TH:i:s\Z'), 'stale' => false];
+    }
+
     public function avatar(string $name, array $options = []): array
     {
         return $this->fakeImage('avatar', ['name' => $name] + $options);
