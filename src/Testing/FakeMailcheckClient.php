@@ -1039,7 +1039,7 @@ class FakeMailcheckClient extends MailcheckClient
     /** @var array<string, array<string, mixed>|Throwable> kind (licence, mrz, za_id_document) => answer for a photo, a barcode */
     protected array $documentAnswers = [];
 
-    /** @var array<string, list<array{date: string, name: string, local_name: string, observed: bool, declared: bool}>> "ZA:2026" => holidays */
+    /** @var array<string, list<array{date: string, name: string, local_name: string, kind?: string, observed: bool, declared: bool}>> "ZA:2026" => holidays */
     protected array $holidayAnswers = [];
 
     /**
@@ -1055,12 +1055,13 @@ class FakeMailcheckClient extends MailcheckClient
         return $this;
     }
 
-    /** @param  list<string|array{date: string, name?: string}>  $dates */
+    /** @param  list<string|array{date: string, name?: string, kind?: string}>  $dates  kind: public (the default) or bridge */
     public function withHolidays(string $country, int $year, array $dates): static
     {
         $this->holidayAnswers[strtoupper($country).':'.$year] = array_map(fn ($d) => [
             'date' => is_array($d) ? $d['date'] : $d, 'name' => is_array($d) ? ($d['name'] ?? 'Holiday') : 'Holiday',
-            'local_name' => is_array($d) ? ($d['name'] ?? 'Holiday') : 'Holiday', 'observed' => false, 'declared' => false,
+            'local_name' => is_array($d) ? ($d['name'] ?? 'Holiday') : 'Holiday', 'kind' => is_array($d) ? ($d['kind'] ?? 'public') : 'public',
+            'observed' => false, 'declared' => is_array($d) && ($d['kind'] ?? 'public') === 'bridge',
         ], $dates);
 
         return $this;

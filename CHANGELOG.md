@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Holidays: bridge days. `holidays()` lists them with `kind: "bridge"` (public holidays have `kind: "public"`); like every listed day they are days off for `isWorkingDay()`, `addWorkingDays()` and the rest. `withHolidays()` in the fake takes `['date' => …, 'kind' => 'bridge']`. Needs nothing new from the Mail Checker but its release with bridge days for the `kind` field.
+
 ## 0.0.14 (2026-12-18), pre-release
 
 Pages behind a login, emails, more options, watched pages. Needs the Mail Checker release with them (batch 6b). Docs:

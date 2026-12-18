@@ -888,7 +888,7 @@ class MailcheckClient
      * A country's public holidays in a year (ZA from 1995, RO from 2005): asked once and cached
      * (mailchecker.holidays_cache_days), so the working-day methods below answer without a call.
      *
-     * @return list<array{date: string, name: string, local_name: string, observed: bool, declared: bool}>
+     * @return list<array{date: string, name: string, local_name: string, kind?: string, observed: bool, declared: bool}>
      */
     public function holidays(string $country, int $year): array
     {

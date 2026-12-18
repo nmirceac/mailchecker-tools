@@ -37,7 +37,7 @@ use MailcheckerTools\Testing\FakeMailcheckClient;
  * @method static array<string, mixed> drivingLicence(?string $barcode = null, ?string $image = null, bool $card = false)
  * @method static array<string, mixed> mrz(?string $mrz = null, ?string $image = null, bool $card = false)
  * @method static array<string, mixed> saIdDocument(?string $barcode = null, ?string $image = null)
- * @method static list<array{date: string, name: string, local_name: string, observed: bool, declared: bool}> holidays(string $country, int $year)
+ * @method static list<array{date: string, name: string, local_name: string, kind?: string, observed: bool, declared: bool}> holidays(string $country, int $year)
  * @method static bool isWorkingDay(string $country, \DateTimeInterface|string $date)
  * @method static string addWorkingDays(string $country, \DateTimeInterface|string $date, int $days)
  * @method static string nextWorkingDay(string $country, \DateTimeInterface|string $date)

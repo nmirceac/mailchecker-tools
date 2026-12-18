@@ -89,6 +89,10 @@ class VerificationTest extends TestCase
         $fake->withHolidays('RO', 2026, ['2026-12-01', '2026-12-25']);
         $this->assertFalse(Mailcheck::isWorkingDay('RO', '2026-12-01'));
         $this->assertSame('2026-12-02', Mailcheck::nextWorkingDay('RO', '2026-11-30'));
+        // A bridge day is a day off like a holiday.
+        $fake->withHolidays('RO', 2027, ['2027-06-01', ['date' => '2027-05-31', 'name' => 'Zi liberă', 'kind' => 'bridge']]);
+        $this->assertSame('2027-06-02', Mailcheck::nextWorkingDay('RO', '2027-05-28'));
+        $this->assertSame(['public', 'bridge'], array_column(Mailcheck::holidays('RO', 2027), 'kind'));
 
         $fake->assertVerified('id_number');
         $fake->assertVerified('bank_account', times: 2);

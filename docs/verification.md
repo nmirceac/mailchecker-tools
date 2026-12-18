@@ -373,7 +373,7 @@ A smart ID card's barcode is not read yet.
 ## Holidays and working days
 
 ```php
-Mailcheck::holidays('ZA', 2026);                                   // the year's public holidays
+Mailcheck::holidays('ZA', 2026);                                   // the year's days off: public holidays and bridge days
 Mailcheck::isWorkingDay('RO', '2026-12-01');                       // false: Romania's National Day
 Mailcheck::addWorkingDays('ZA', '2026-12-18', 5);                  // "2026-12-28": Christmas and the weekend skipped
 Mailcheck::addWorkingDays('ZA', '2026-12-18', -2);                 // "2026-12-15": back, over the Day of Reconciliation
@@ -384,28 +384,33 @@ Mailcheck::workingDaysBetween('ZA', '2026-12-18', '2027-01-15');   // 19: both d
 
 Dates are `Y-m-d` strings or any `DateTimeInterface` (only its date counts).
 
-- A working day is Monday to Friday and not a public holiday.
+- A working day is Monday to Friday and not a public holiday or a bridge day.
 - South Africa (from 1995): the Public Holidays Act's days, Good Friday and Family Day from Easter, a holiday on a
   Sunday makes the Monday a holiday too (`observed: true`), and the one-off days the government declared, such as
   election days (`declared: true`).
 - Romania (from 2005): the Labour Code's days, each from the year it began (6 and 7 January from 2024, Children's Day
   from 2017…), and Orthodox Good Friday, Easter and Pentecost. A holiday on a weekend is not moved. Names come in
   Romanian too (`local_name`).
+- Bridge days (`kind: "bridge"`, `declared: true`): working days the government gave the public sector off, such as
+  Romania's "zile libere" between a holiday and a weekend (set by a government decision each January, the hours made up
+  later). They are days off in every answer, so `isWorkingDay()` is false on them, though banks work and BNR publishes.
+  Public holidays have `kind: "public"`. Answers from before the Mail Checker's 2026-12-18 release have no `kind`.
 - A year from 1995 (ZA) or 2005 (RO) to 2099. Other countries, or other years, are a 422.
 
 `holidays()` returns:
 
 ```json
 [
-  { "date": "2026-01-01", "name": "New Year's Day", "local_name": "New Year's Day", "observed": false, "declared": false },
-  { "date": "2026-03-21", "name": "Human Rights Day", "local_name": "Human Rights Day", "observed": false, "declared": false },
-  { "date": "2026-04-03", "name": "Good Friday", "local_name": "Good Friday", "observed": false, "declared": false }
+  { "date": "2026-01-01", "name": "New Year's Day", "local_name": "New Year's Day", "kind": "public", "observed": false, "declared": false },
+  { "date": "2026-03-21", "name": "Human Rights Day", "local_name": "Human Rights Day", "kind": "public", "observed": false, "declared": false },
+  { "date": "2026-04-03", "name": "Good Friday", "local_name": "Good Friday", "kind": "public", "observed": false, "declared": false }
 ]
 ```
 
 A country's year is asked for once and kept in your cache for `MAILCHECKER_HOLIDAYS_CACHE_DAYS` (30): the other methods
 work out their answers from it, without a call. A day the government declares during the year reaches you when the
-cache expires; clear the key `mailchecker-tools:holidays:{country}:{year}` to have it at once.
+cache expires; clear the key `mailchecker-tools:holidays:{country}:{year}` to have it at once. Romania's bridge days
+for a year are usually decided by 15 January.
 
 ## Validation rules (no call)
 
