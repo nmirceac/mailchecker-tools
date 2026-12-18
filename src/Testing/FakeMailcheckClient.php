@@ -31,13 +31,19 @@ class FakeMailcheckClient extends MailcheckClient
     public array $batches = [];
 
     /** @var array{url: string|null, secret: string, events: list<string>, link_stats: string} */
-    public array $webhookSettings = ['url' => null, 'secret' => 'whsec_fake', 'events' => ['check.completed', 'links.clicks', 'webshot.completed', 'webhook.test'], 'link_stats' => 'off'];
+    public array $webhookSettings = ['url' => null, 'secret' => 'whsec_fake', 'events' => ['check.completed', 'links.clicks', 'webshot.completed', 'webshot.changed', 'webhook.test'], 'link_stats' => 'off'];
 
-    /** @var array<string, array<string, mixed>|Throwable> webshot answers by URL ('html' for HTML sent, '*' for the rest) */
+    /** @var array<string, array<string, mixed>|Throwable> webshot answers by URL ('html' for HTML sent, 'email' for an email, '*' for the rest; a curl by its URL) */
     public array $webshotAnswers = [];
 
-    /** @var list<array{url: string|null, html: string|null, options: array<string, mixed>}> webshots asked for, in order */
+    /** @var list<array{url: string|null, html: string|null, curl: string|null, email: string|null, options: array<string, mixed>}> webshots asked for, in order */
     public array $webshotsTaken = [];
+
+    /** @var array<string, array<string, mixed>> watched pages by id, as watchPage() answered them */
+    public array $watchStore = [];
+
+    /** @var list<array{url: string, options: array<string, mixed>}> pages watched with watchPage(), in order */
+    public array $pagesWatched = [];
 
     /** @var array<string, array<string, mixed>> webshots by id */
     public array $webshotStore = [];
@@ -1168,7 +1174,8 @@ class FakeMailcheckClient extends MailcheckClient
     }
 
     /**
-     * What webshot() and webshotOfHtml() answer, by URL ('html' for HTML sent, '*' for the rest): fields over the
+     * What webshot(), webshotOfHtml(), webshotOfCurl() and webshotOfEmail() answer, by URL ('html' for HTML sent,
+     * 'email' for an email, '*' for the rest; a curl by its URL): fields over the
      * default (a completed JPEG of the window), e.g. ['status' => 'failed', 'error' => ['code' => 'timeout',
      * 'message' => 'The page did not answer in time.']], or a Throwable to throw.
      *
@@ -1187,16 +1194,103 @@ class FakeMailcheckClient extends MailcheckClient
         if (! preg_match('~^https?://[^/\s]+~i', $url)) {
             throw new MailcheckApiException('The URL must start with http:// or https://.', 422, ['url' => ['The URL must start with http:// or https://.']]);
         }
-        $this->webshotsTaken[] = ['url' => $url, 'html' => null, 'options' => $options];
+        $this->webshotsTaken[] = ['url' => $url, 'html' => null, 'curl' => null, 'email' => null, 'options' => $options];
 
         return $this->fakeWebshot($url, 'url', $options);
     }
 
     public function webshotOfHtml(string $html, array $options = [], int $timeout = 60): array
     {
-        $this->webshotsTaken[] = ['url' => null, 'html' => $html, 'options' => $options];
+        $this->webshotsTaken[] = ['url' => null, 'html' => $html, 'curl' => null, 'email' => null, 'options' => $options];
 
         return $this->fakeWebshot(null, 'html', $options);
+    }
+
+    /** The curl's URL is the first http:// or https:// address in it; nothing is sent anywhere. */
+    public function webshotOfCurl(string $curl, array $options = [], int $timeout = 60): array
+    {
+        if (! preg_match('~https?://[^\s\'"]+~i', $curl, $m)) {
+            throw new MailcheckApiException('The curl command has no URL.', 422, ['curl' => ['The curl command has no URL.']]);
+        }
+        $this->webshotsTaken[] = ['url' => $m[0], 'html' => null, 'curl' => $curl, 'email' => null, 'options' => $options];
+
+        return $this->fakeWebshot($m[0], 'curl', $options);
+    }
+
+    public function webshotOfEmail(string $eml, array $options = [], int $timeout = 60): array
+    {
+        $this->webshotsTaken[] = ['url' => null, 'html' => null, 'curl' => null, 'email' => $eml, 'options' => $options];
+
+        return $this->fakeWebshot(null, 'email', $options + ['width' => 800, 'full_page' => true]);
+    }
+
+    public function watchPage(string $url, array $options = []): array
+    {
+        $url = trim($url);
+        if (! preg_match('~^https?://[^/\s]+~i', $url)) {
+            throw new MailcheckApiException('The URL must start with http:// or https://.', 422, ['url' => ['The URL must start with http:// or https://.']]);
+        }
+        $this->pagesWatched[] = ['url' => $url, 'options' => $options];
+        $id = strtoupper((string) Str::ulid());
+        $now = Carbon::now('UTC')->toIso8601ZuluString();
+        $webshotOptions = array_diff_key(array_filter($options, fn ($v) => $v !== null), array_flip(['name', 'interval_minutes', 'threshold']));
+
+        return $this->watchStore[$id] = [
+            'id' => $id, 'name' => $options['name'] ?? null, 'url' => $url,
+            'options' => $webshotOptions + ['format' => 'jpeg', 'width' => 1280, 'height' => 800],
+            'interval_minutes' => (int) ($options['interval_minutes'] ?? 1440), 'threshold' => (float) ($options['threshold'] ?? 1.0),
+            'active' => true, 'paused_reason' => null, 'failures' => 0, 'changes' => 0, 'last_difference' => null, 'baseline' => null,
+            'next_run_at' => $now, 'last_run_at' => null, 'last_changed_at' => null, 'created_at' => $now,
+        ];
+    }
+
+    public function webshotWatches(): array
+    {
+        return array_values(array_reverse($this->watchStore));
+    }
+
+    public function getWebshotWatch(string $id): array
+    {
+        return ($this->watchStore[strtoupper(trim($id))] ?? throw new MailcheckApiException('The application has no watch with this id.', 404)) + ['history' => []];
+    }
+
+    public function updateWebshotWatch(string $id, array $changes): array
+    {
+        $id = strtoupper(trim($id));
+        $watch = $this->watchStore[$id] ?? throw new MailcheckApiException('The application has no watch with this id.', 404);
+        foreach (['name', 'url', 'interval_minutes', 'threshold', 'active'] as $field) {
+            array_key_exists($field, $changes) && $watch[$field] = $changes[$field];
+        }
+        $watch['options'] = array_diff_key($changes, array_flip(['name', 'url', 'interval_minutes', 'threshold', 'active'])) + $watch['options'];
+        $watch['paused_reason'] = null;
+
+        return $this->watchStore[$id] = $watch;
+    }
+
+    public function deleteWebshotWatch(string $id): void
+    {
+        $id = strtoupper(trim($id));
+        if (! isset($this->watchStore[$id])) {
+            throw new MailcheckApiException('The application has no watch with this id.', 404);
+        }
+        unset($this->watchStore[$id]);
+    }
+
+    /** Assert a page was watched ($times times), or that a call matches the callback (url, options). */
+    public function assertPageWatched(string|Closure|null $url = null, int $times = 1): void
+    {
+        $matches = array_filter($this->pagesWatched, fn (array $asked) => match (true) {
+            $url === null => true,
+            $url instanceof Closure => (bool) $url($asked['url'], $asked['options']),
+            default => $asked['url'] === trim($url),
+        });
+
+        Assert::assertCount($times, $matches, 'Unexpected number of watched pages'.(is_string($url) ? " of {$url}" : '').'.');
+    }
+
+    public function assertNoPagesWatched(): void
+    {
+        Assert::assertSame([], $this->pagesWatched, 'A page was watched unexpectedly.');
     }
 
     public function getWebshot(string $id): array
@@ -1247,7 +1341,7 @@ class FakeMailcheckClient extends MailcheckClient
      */
     private function fakeWebshot(?string $url, string $source, array $options): array
     {
-        $answer = $this->webshotAnswers[$url ?? 'html'] ?? $this->webshotAnswers['*'] ?? [];
+        $answer = $this->webshotAnswers[$url ?? ($source === 'email' ? 'email' : 'html')] ?? $this->webshotAnswers['*'] ?? [];
         if ($answer instanceof Throwable) {
             throw $answer;
         }
@@ -1264,16 +1358,21 @@ class FakeMailcheckClient extends MailcheckClient
         $now = Carbon::now('UTC');
 
         $webshot = array_replace([
-            'id' => $id, 'status' => 'completed', 'source' => $source, 'url' => $url, 'final_url' => $url, 'page_status' => $url !== null ? 200 : null,
+            'id' => $id, 'status' => 'completed', 'source' => $source, 'url' => $url, 'sent' => null, 'final_url' => $url, 'page_status' => $url !== null ? 200 : null,
             'title' => 'Fake page', 'partial' => false, 'format' => $format, 'image_url' => "{$base}.{$extension}",
             'width' => $pdf ? null : $width * $scale, 'height' => $pdf ? null : $height * $scale, 'bytes' => 1000, 'pages' => $pdf ? 1 : null,
             'thumbnail_url' => $thumbnail !== null ? "{$base}-thumb.{$extension}" : null, 'thumbnail_width' => $thumbnail,
             'thumbnail_height' => $thumbnail !== null ? (int) round($height * $thumbnail / $width) : null,
-            'options' => $options + ['format' => $format, 'width' => $width, 'height' => $height], 'error' => null,
+            'views' => $pdf ? [] : array_map(fn (array $view, int $i) => [
+                'window_width' => (int) $view['width'], 'window_height' => (int) ($view['height'] ?? $height), 'color_scheme' => (string) ($view['color_scheme'] ?? 'light'),
+                'image_url' => "{$base}-v".($i + 1).".{$extension}", 'width' => (int) $view['width'] * $scale, 'height' => (int) ($view['height'] ?? $height) * $scale, 'bytes' => 1000,
+            ], array_values((array) ($options['views'] ?? [])), array_keys(array_values((array) ($options['views'] ?? [])))),
+            'options' => $options + ['format' => $format, 'width' => $width, 'height' => $height],
+            'watch' => null, 'difference' => null, 'diff_url' => null, 'error' => null,
             'created_at' => $now->toIso8601ZuluString(), 'taken_at' => $now->toIso8601ZuluString(), 'expires_at' => $now->copy()->addDays(90)->toIso8601ZuluString(),
         ], $answer);
         if ($webshot['status'] !== 'completed') {
-            $webshot = array_replace($webshot, ['image_url' => null, 'thumbnail_url' => null, 'taken_at' => null, 'expires_at' => null]);
+            $webshot = array_replace($webshot, ['image_url' => null, 'thumbnail_url' => null, 'views' => [], 'taken_at' => null, 'expires_at' => null]);
         }
         $this->webshotStore[$id] = $webshot;
 

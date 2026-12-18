@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use MailcheckerTools\Client\MailcheckApiException;
 use MailcheckerTools\Client\MailcheckClient;
+use MailcheckerTools\Events\WebshotChanged;
 use MailcheckerTools\Events\WebshotCompleted;
 use MailcheckerTools\Facades\Mailcheck;
 use MailcheckerTools\Tests\TestCase;
@@ -151,5 +152,89 @@ class WebshotTest extends TestCase
         $this->postWebhook(['type' => 'webshot.completed', 'data' => $this->apiWebshot()])->assertOk()->assertJson(['result' => 'webshot completed']);
 
         Event::assertDispatched(WebshotCompleted::class, fn (WebshotCompleted $e) => $e->completed() && $e->webshot['image_url'] === self::IMAGE);
+    }
+
+    public function test_a_curl_and_an_email_are_sent_as_they_are(): void
+    {
+        Http::fake([self::API.'/webshots' => Http::response(['data' => $this->apiWebshot(['source' => 'curl', 'sent' => ['cookies' => ['session'], 'headers' => [], 'login' => false, 'user_agent' => false, 'referer' => false, 'ignored' => []]]), 'meta' => ['reused' => false]])]);
+        $curl = "curl 'https://app.example.com/account' -b 'session=made-up'";
+
+        $this->assertSame(['session'], Mailcheck::webshotOfCurl($curl, ['hide_banners' => true])['sent']['cookies']);
+        Http::assertSent(fn (Request $r) => $r->data() === ['curl' => $curl, 'hide_banners' => true, 'wait' => 20]);
+
+        $views = [['width' => 375], ['width' => 375, 'color_scheme' => 'dark']];
+        Mailcheck::webshotOfEmail("From: a@example.com\r\n\r\nHello", ['email_headers' => true, 'views' => $views]);
+        Http::assertSent(fn (Request $r) => $r->data() === ['email' => "From: a@example.com\r\n\r\nHello", 'email_headers' => true, 'views' => $views, 'wait' => 20]);
+    }
+
+    public function test_watched_pages(): void
+    {
+        $watch = ['id' => self::ID, 'name' => 'Pricing', 'url' => 'https://example.com/pricing', 'active' => true, 'changes' => 0];
+        Http::fake([
+            self::API.'/webshot-watches' => Http::sequence()->push(['data' => $watch], 201)->push(['data' => [$watch]]),
+            self::API.'/webshot-watches/'.self::ID => Http::sequence()->push(['data' => $watch + ['history' => []]])->push(['data' => ['active' => false] + $watch])->push(null, 204),
+        ]);
+
+        $this->assertSame(self::ID, Mailcheck::watchPage(' https://example.com/pricing ', ['name' => 'Pricing', 'interval_minutes' => 60, 'threshold' => null, 'hide' => ['.clock']])['id']);
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r->url() === self::API.'/webshot-watches'
+            && $r->data() === ['url' => 'https://example.com/pricing', 'name' => 'Pricing', 'interval_minutes' => 60, 'hide' => ['.clock']]);
+        $this->assertSame([$watch], Mailcheck::webshotWatches());
+        $this->assertSame([], Mailcheck::getWebshotWatch(self::ID)['history']);
+        $this->assertFalse(Mailcheck::updateWebshotWatch(self::ID, ['active' => false])['active']);
+        Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && $r->url() === self::API.'/webshot-watches/'.self::ID && $r->data() === ['active' => false]);
+        Mailcheck::deleteWebshotWatch(self::ID);
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && $r->url() === self::API.'/webshot-watches/'.self::ID);
+    }
+
+    public function test_a_changed_page_is_announced(): void
+    {
+        Event::fake([WebshotChanged::class]);
+        $changed = $this->apiWebshot(['difference' => 12.5, 'diff_url' => 'https://shots.weanswer.it/webshots/x-diff.png', 'watch' => self::ID]);
+
+        $this->postWebhook(['type' => 'webshot.changed', 'data' => ['watch' => ['id' => self::ID, 'url' => 'https://example.com/'], 'webshot' => $changed, 'previous' => $this->apiWebshot()]])
+            ->assertOk()->assertJson(['result' => 'page changed']);
+
+        Event::assertDispatched(WebshotChanged::class, fn (WebshotChanged $e) => $e->difference() === 12.5 && $e->watch['id'] === self::ID && $e->previous['image_url'] === self::IMAGE);
+    }
+
+    public function test_the_fake_takes_curls_emails_and_watches(): void
+    {
+        $fake = Mailcheck::fake();
+
+        $webshot = Mailcheck::webshotOfCurl("curl 'https://app.example.com/account' -b 'a=1'", ['views' => [['width' => 375, 'color_scheme' => 'dark']]]);
+        $this->assertSame(['curl', 'https://app.example.com/account'], [$webshot['source'], $webshot['url']]);
+        $this->assertSame([375, 'dark'], [$webshot['views'][0]['window_width'], $webshot['views'][0]['color_scheme']]);
+        $this->assertStringEndsWith('-v1.jpg', (string) $webshot['views'][0]['image_url']);
+        $fake->assertWebshotTaken('https://app.example.com/account');
+        $fake->assertWebshotTaken(fn (?string $url, array $options, array $asked) => $asked['curl'] !== null);
+
+        $email = Mailcheck::webshotOfEmail("From: a@example.com\r\n\r\nHi");
+        $this->assertSame(['email', 800, true], [$email['source'], $email['options']['width'], $email['options']['full_page']]);
+
+        $watch = Mailcheck::watchPage('https://example.com/pricing', ['interval_minutes' => 60, 'hide' => ['.clock']]);
+        $this->assertSame([60, ['.clock']], [$watch['interval_minutes'], $watch['options']['hide']]);
+        $this->assertFalse(Mailcheck::updateWebshotWatch($watch['id'], ['active' => false])['active']);
+        $this->assertCount(1, Mailcheck::webshotWatches());
+        $fake->assertPageWatched('https://example.com/pricing');
+        Mailcheck::deleteWebshotWatch($watch['id']);
+        $this->assertSame([], Mailcheck::webshotWatches());
+        $this->assertContains('webshot.changed', Mailcheck::webhook()['events']);
+    }
+
+    public function test_the_command_takes_a_curl_or_an_email(): void
+    {
+        $fake = Mailcheck::fake();
+        $file = tempnam(sys_get_temp_dir(), 'curl');
+        file_put_contents($file, "curl 'https://app.example.com/account' -b 'a=1'");
+
+        $this->artisan('mailchecker:webshot', ['--curl' => $file, '--hide-banners' => true])->expectsOutputToContain('https://webshots.example/webshots/')->assertSuccessful();
+        $fake->assertWebshotTaken(fn (?string $url, array $options, array $asked) => $asked['curl'] !== null && $options['hide_banners'] === true);
+
+        file_put_contents($file, "From: a@example.com\r\n\r\nHi");
+        $this->artisan('mailchecker:webshot', ['--email' => $file])->assertSuccessful();
+        $fake->assertWebshotTaken(fn (?string $url, array $options, array $asked) => $asked['email'] !== null && ! isset($options['width']));
+        unlink($file);
+
+        $this->artisan('mailchecker:webshot')->expectsOutputToContain('or --curl or --email')->assertFailed();
     }
 }

@@ -48,6 +48,13 @@ use MailcheckerTools\Testing\FakeMailcheckClient;
  * @method static array<string, mixed> getWebshot(string $id)
  * @method static array{data: list<array<string, mixed>>, total: int, page: int, per_page: int} webshots(array<string, mixed> $filters = [])
  * @method static void deleteWebshot(string $id)
+ * @method static array<string, mixed> webshotOfCurl(string $curl, array<string, mixed> $options = [], int $timeout = 60)
+ * @method static array<string, mixed> webshotOfEmail(string $eml, array<string, mixed> $options = [], int $timeout = 60)
+ * @method static array<string, mixed> watchPage(string $url, array<string, mixed> $options = [])
+ * @method static list<array<string, mixed>> webshotWatches()
+ * @method static array<string, mixed> getWebshotWatch(string $id)
+ * @method static array<string, mixed> updateWebshotWatch(string $id, array<string, mixed> $changes)
+ * @method static void deleteWebshotWatch(string $id)
  *
  * @see MailcheckClient
  */

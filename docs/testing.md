@@ -224,7 +224,14 @@ Mailcheck::webshotUrl('https://example.com/');    // "https://webshots.example/w
 
 $fake->assertWebshotTaken('https://example.com/');
 $fake->assertNoWebshotsTaken();
+
+Mailcheck::watchPage('https://example.com/pricing');
+$fake->assertPageWatched('https://example.com/pricing');
+$fake->assertNoPagesWatched();
 ```
+
+`webshotOfCurl()` is answered by the curl's URL, `webshotOfEmail()` by `'email'`; watched pages are kept for
+`webshotWatches()`, `getWebshotWatch()`, `updateWebshotWatch()` and `deleteWebshotWatch()`.
 
 More: [webshots](webshots.md#testing).
 

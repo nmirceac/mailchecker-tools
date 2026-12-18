@@ -5,6 +5,7 @@ namespace MailcheckerTools\Webhooks;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use MailcheckerTools\Events\LinkClicksReported;
+use MailcheckerTools\Events\WebshotChanged;
 use MailcheckerTools\Events\WebshotCompleted;
 use MailcheckerTools\MailcheckerTools;
 use MailcheckerTools\Models\EmailCheck;
@@ -25,6 +26,7 @@ class WebhookProcessor
             'check.completed' => $this->check((array) ($event['data'] ?? [])),
             'links.clicks' => $this->linkClicks((array) ($event['data'] ?? [])),
             'webshot.completed' => $this->webshot((array) ($event['data'] ?? [])),
+            'webshot.changed' => $this->webshotChanged((array) ($event['data'] ?? [])),
             default => 'ignored',
         };
     }
@@ -95,5 +97,17 @@ class WebhookProcessor
         event(new WebshotCompleted($data));
 
         return 'webshot '.(string) ($data['status'] ?? 'unknown');
+    }
+
+    /**
+     * A watched page changed: announced with WebshotChanged.
+     *
+     * @param  array<string, mixed>  $data  {watch, webshot, previous}
+     */
+    public function webshotChanged(array $data): string
+    {
+        event(new WebshotChanged((array) ($data['watch'] ?? []), (array) ($data['webshot'] ?? []), (array) ($data['previous'] ?? [])));
+
+        return 'page changed';
     }
 }

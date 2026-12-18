@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.14 (2026-12-18), pre-release
+
+Pages behind a login, emails, more options, watched pages. Needs the Mail Checker release with them (batch 6b). Docs:
+`docs/webshots.md`.
+
+- `Mailcheck::webshotOfCurl($curl, $options = [])`: a page behind a login, from the browser's "Copy as cURL (bash)". Its cookies go to the page's host only and its headers to its own origin only, for that webshot; the Mail Checker keeps their names (`sent`), never their values. `webshot($url, ['headers' => […], 'cookies' => […]])` does the same without a curl.
+- `Mailcheck::webshotOfEmail($eml, $options = [])`: an email (the raw message) as a mail client shows it, without scripts; `email_headers`, `remote_content`.
+- New options for every webshot: `selector` (one element), `hide`, `hide_banners`, `color_scheme` (`dark`), `views` (up to 3 more pictures of the page at other widths or in dark mode). New answer fields: `sent`, `views`, `watch`, `difference`, `diff_url`; a new `error.code`, `selector`.
+- Watched pages: `Mailcheck::watchPage($url, $options)`, `webshotWatches()`, `getWebshotWatch($id)` (with `history`), `updateWebshotWatch($id, $changes)`, `deleteWebshotWatch($id)`; `webshots(['watch' => $id])`.
+- The webhook receiver announces the new `webshot.changed` event with `MailcheckerTools\Events\WebshotChanged` (`watch`, `webshot`, `previous`, `difference()`); earlier versions answer it with "ignored".
+- `mailchecker:webshot`: the URL is optional with `--curl=<file>` or `--email=<file>`; `--selector`, `--hide`, `--hide-banners`, `--dark`.
+- `Mailcheck::fake()`: the new calls, `assertPageWatched()`, `assertNoPagesWatched()`, `$fake->pagesWatched`; `$fake->webshotsTaken` entries have `curl` and `email` too; `webhook()` lists `webshot.changed`.
+
 ## 0.0.13 (2026-12-18), pre-release
 
 Webshots. Needs the Mail Checker release with webshots and the token ability `webshots:take` (granted to existing tokens). Docs: `docs/webshots.md`.

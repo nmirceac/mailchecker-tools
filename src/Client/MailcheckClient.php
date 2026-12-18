@@ -941,7 +941,10 @@ class MailcheckClient
      * default), full_page (the whole page instead of the window), scale (2: twice as sharp), quality (JPEG),
      * delay (milliseconds after the page loaded), wait_until (load, or networkidle), thumbnail_width (a smaller
      * image of the top of the page), paper and landscape (PDF), max_age (seconds an earlier webshot of the same page
-     * and options is reused, 3600 by default; 0: always a new one).
+     * and options is reused, 3600 by default; 0: always a new one); selector (one element only), hide (CSS
+     * selectors to hide), hide_banners (cookie banners and chat widgets), color_scheme (light, dark), views (up to 3
+     * more pictures of the page: [['width' => 375], ['width' => 375, 'color_scheme' => 'dark']]); headers and
+     * cookies (sent to the page's own origin and host only, never kept: a page behind a login; never reused).
      *
      * Waits until it is done: the platform answers within 20 seconds, then the webshot is asked for again every two
      * seconds, up to $timeout seconds in all (after which it comes back pending: getWebshot() later, or the
@@ -951,8 +954,9 @@ class MailcheckClient
      * @param  array<string, mixed>  $options
      * @return array<string, mixed> the webshot: id, status (completed, failed, pending), source, url, final_url,
      *                              page_status, title, partial, format, image_url, width, height, bytes, pages,
-     *                              thumbnail_url, thumbnail_width, thumbnail_height, options, error, created_at,
-     *                              taken_at, expires_at, and reused (an earlier one, by max_age)
+     *                              thumbnail_url, thumbnail_width, thumbnail_height, views, options, sent (the
+     *                              names of the cookies and headers sent), watch, difference, diff_url, error,
+     *                              created_at, taken_at, expires_at, and reused (an earlier one, by max_age)
      */
     public function webshot(string $url, array $options = [], int $timeout = 60): array
     {
@@ -1028,6 +1032,91 @@ class MailcheckClient
     public function deleteWebshot(string $id): void
     {
         $this->request('delete', 'webshots/'.rawurlencode(trim($id)));
+    }
+
+    /**
+     * Like webshot(), of a page behind a login: $curl is the page's request as the browser's developer tools copy it
+     * (Network, right-click the request, Copy, Copy as cURL (bash)). Its cookies go to the page's host only and its
+     * headers to the page's own origin only, for this webshot; the Mail Checker keeps their names, never their values.
+     * Only GET requests; never reused. The picture is public to anyone with its URL, like every webshot.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    public function webshotOfCurl(string $curl, array $options = [], int $timeout = 60): array
+    {
+        return $this->takeWebshot(['curl' => $curl] + $options, $timeout);
+    }
+
+    /**
+     * Like webshot(), of an email: $eml is the raw message (.eml), shown as a mail client shows it, without scripts;
+     * 800 pixels wide and in full unless asked otherwise. More options: email_headers (From, To, Subject and Date above
+     * it), remote_content (false: nothing loaded from the internet, so no tracking pixel fires). Use views for the same
+     * email on a phone or in dark mode.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    public function webshotOfEmail(string $eml, array $options = [], int $timeout = 60): array
+    {
+        return $this->takeWebshot(['email' => $eml] + $options, $timeout);
+    }
+
+    /**
+     * Watch a page (POST /api/v2/webshot-watches): taken again every interval_minutes (60 to 10080; 1440, daily, by
+     * default) and compared with the last picture kept. A change of threshold percent of the picture or more (1 by
+     * default) is kept and sent as the webshot.changed webhook event (MailcheckerTools\Events\WebshotChanged).
+     * Options: name, interval_minutes, threshold, and the webshot options of an image (format jpeg or png, width,
+     * height, full_page, scale, quality, delay, wait_until, selector, hide, hide_banners, color_scheme). At most 20 per
+     * application.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed> the watch: id, name, url, options, interval_minutes, threshold, active,
+     *                              paused_reason, failures, changes, last_difference, baseline, next_run_at,
+     *                              last_run_at, last_changed_at, created_at
+     */
+    public function watchPage(string $url, array $options = []): array
+    {
+        return (array) $this->request('post', 'webshot-watches', ['url' => trim($url)] + array_filter($options, fn ($v) => $v !== null))->json('data');
+    }
+
+    /**
+     * The application's watched pages, newest first (GET /api/v2/webshot-watches).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function webshotWatches(): array
+    {
+        return array_values((array) $this->request('get', 'webshot-watches')->json('data'));
+    }
+
+    /**
+     * A watched page (GET /api/v2/webshot-watches/{id}), with history: the pictures kept because it changed, newest
+     * first (each with difference and diff_url).
+     *
+     * @return array<string, mixed>
+     */
+    public function getWebshotWatch(string $id): array
+    {
+        return (array) $this->request('get', 'webshot-watches/'.rawurlencode(trim($id)))->json('data');
+    }
+
+    /**
+     * Change a watched page (PATCH /api/v2/webshot-watches/{id}): any option of watchPage(), url, and active (false
+     * pauses it, true resumes it). A new url or new options start again from a new picture.
+     *
+     * @param  array<string, mixed>  $changes
+     * @return array<string, mixed>
+     */
+    public function updateWebshotWatch(string $id, array $changes): array
+    {
+        return (array) $this->request('patch', 'webshot-watches/'.rawurlencode(trim($id)), $changes)->json('data');
+    }
+
+    /** Stop watching a page (DELETE /api/v2/webshot-watches/{id}); its pictures stay until they expire. */
+    public function deleteWebshotWatch(string $id): void
+    {
+        $this->request('delete', 'webshot-watches/'.rawurlencode(trim($id)));
     }
 
     /**

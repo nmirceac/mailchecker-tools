@@ -15,7 +15,7 @@ ID numbers and documents, and take webshots (images and PDFs of web pages).
 * `Mailcheck::exchangeRate()` and `Mailcheck::convert()`: daily exchange rates (AUD, CAD, CHF, EUR, GBP, JPY, RON, SEK, USD, ZAR)
 * `Mailcheck::iconUrl()`: an icon (social logos, about 7,500 in all, or your own SVGs) recoloured, alone or on a circle, square or rounded square, as a png, svg, jpeg or webp file with a permanent URL
 * `Mailcheck::shortUrl()`: a short link (`https://rw2.ro/Bc7dFgH`) to any URL, with a QR code and click statistics (people and programs apart, days, countries, devices)
-* `Mailcheck::webshotUrl()`: a JPEG, PNG or PDF of a web page (or of HTML you send), the window or the full page, with a thumbnail
+* `Mailcheck::webshotUrl()`: a JPEG, PNG or PDF of a web page (or of HTML you send, a page behind a login, an email), the window, the full page or one element, with a thumbnail; `watchPage()` to hear when a page changes
 * `mailchecker:setup`, `mailchecker:check`, `mailchecker:sync`, `mailchecker:geoip`, `mailchecker:phone`, `mailchecker:forex`, `mailchecker:icon`, `mailchecker:shorten` and `mailchecker:webshot` commands
 * `Mailcheck::fake()` for your tests
 
@@ -281,13 +281,16 @@ $url = Mailcheck::webshotUrl('https://example.com/');                       // a
 $shot = Mailcheck::webshot('https://example.com/', ['full_page' => true, 'thumbnail_width' => 300, 'format' => 'png']);
 $pdf = Mailcheck::webshotOfHtml($invoiceHtml, ['format' => 'pdf', 'paper' => 'a4']);
 $pdf['image_url']; $pdf['pages'];
+$account = Mailcheck::webshotOfCurl($copyAsCurlFromTheBrowser);              // a page behind a login
+$email = Mailcheck::webshotOfEmail($eml, ['views' => [['width' => 375, 'color_scheme' => 'dark']]]);
+$watch = Mailcheck::watchPage('https://example.com/pricing');               // webshot.changed when it changes
 ```
 
 Taken by Chromium on the Mail Checker in a few seconds; the files are public, under names nobody can guess, and
 kept 90 days. The same page and options are reused for an hour (`max_age`). A page that can't be opened comes back
 with `status: failed` and the reason. From the command line: `php artisan mailchecker:webshot https://example.com/`.
 
-More: [every option, waiting and the webhook, failures](docs/webshots.md).
+More: [every option, logins, emails, watching a page, waiting and the webhook, failures](docs/webshots.md).
 
 ## Testing your app
 
