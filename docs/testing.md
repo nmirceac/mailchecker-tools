@@ -55,12 +55,12 @@ Answers default to a located address (Cape Town, ZA); override fields per addres
 
 ```php
 $fake = Mailcheck::fake()->withGeoip([
-    '81.196.40.181' => ['city' => 'Deva', 'country_code' => 'RO'],
+    '1.1.1.1' => ['city' => 'Cape Town', 'country_code' => 'ZA'],
     '10.0.0.1' => ['success' => false],
     '*' => new \MailcheckerTools\Client\MailcheckApiException('GeoIP lookup is temporarily unavailable.', 503),
 ]);
 
-$fake->assertGeoipLookedUp('81.196.40.181');
+$fake->assertGeoipLookedUp('1.1.1.1');
 $fake->assertNoGeoipLookups();
 ```
 
@@ -181,6 +181,34 @@ $fake->assertNothingShortened();
   not. To test what you do with click statistics, post a signed `links.clicks` event as under
   [Webhooks](#webhooks) below, or fire `LinkClicksReported` yourself.
 
+## Verification
+
+ID numbers, IBANs, South African accounts and MRZ text are worked out with the same rules as the validation rules, so
+the fake answers what the Mail Checker would. Licences answer a synthetic card; photos of passports, ID cards and ID
+books throw a 422 (`reason` `mrz_not_found` or `barcode_not_found`) unless you give an answer; holidays are what you
+set (weekends only otherwise).
+
+```php
+use MailcheckerTools\Client\MailcheckApiException;
+use MailcheckerTools\Facades\Mailcheck;
+use MailcheckerTools\Testing\FakeMailcheckClient;
+
+$fake = Mailcheck::fake()
+    ->withHolidays('ZA', 2026, ['2026-12-16', '2026-12-25', '2026-12-26'])
+    ->withDocuments([
+        'licence' => FakeMailcheckClient::licenceAnswer(),     // or your own answer, or an exception
+        'mrz' => new MailcheckApiException('The machine-readable zone could not be read reliably.', 422, reason: 'mrz_unreadable'),
+    ]);
+
+Mailcheck::idNumber('8001015009087')['valid'];                 // true, worked out locally
+Mailcheck::addWorkingDays('ZA', '2026-12-24', 1);               // "2026-12-28"
+
+$fake->assertVerified('id_number', '8001015009087');
+$fake->assertVerified('mrz', times: 0);
+```
+
+More: [verification](verification.md#testing).
+
 ## Webhooks
 
 `Mailcheck::webhook()` answers with the secret `whsec_fake` and the two event types, `updateWebhook()` keeps
@@ -212,8 +240,9 @@ $this->call('POST', '/mailchecker/webhook', [], [], [], [
 | `assertExchangeRateRequested('USD/ZAR')`, `assertNoExchangeRateRequests()` | the pair, as `"FROM/TO"` |
 | `assertIconRendered($icon)`, `assertNoIconRenders()`, `assertIconUploaded($slug)` | the icon and its options |
 | `assertShortened($url)`, `assertNothingShortened()` | the URL, the reference and the request (`url`, `reference`, `expires_at`, `unique`) |
+| `assertVerified($kind, $input)`, `assertNothingVerified()` | the input: the number, IBAN, MRZ text or file path |
 
 * Each takes a value or a callback, and a second argument for how many times: `$fake->assertChecked('a@example.com', 2)`.
   Without a first argument it asserts that anything at all was asked.
 * What was asked is also there to read: `$fake->checks`, `$fake->batches`, `$fake->geoipLookups`,
-  `$fake->phoneChecks`, `$fake->exchangeRateRequests`, `$fake->iconRenders`, `$fake->shortened`.
+  `$fake->phoneChecks`, `$fake->exchangeRateRequests`, `$fake->iconRenders`, `$fake->shortened`, `$fake->verifications`.

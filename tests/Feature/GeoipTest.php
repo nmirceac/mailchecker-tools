@@ -16,7 +16,7 @@ class GeoipTest extends TestCase
     private function apiGeoip(array $data = [], array $meta = []): array
     {
         return [
-            'data' => FakeMailcheckClient::geoipAnswer('81.196.40.181', ['city' => 'Deva', 'country_code' => 'RO', ...$data]),
+            'data' => FakeMailcheckClient::geoipAnswer('1.1.1.1', ['city' => 'Cape Town', 'country_code' => 'ZA', ...$data]),
             'meta' => ['cached' => false, 'stale' => false, 'fetched_at' => '2026-11-24T13:19:14Z', ...$meta],
         ];
     }
@@ -25,15 +25,15 @@ class GeoipTest extends TestCase
     {
         Http::fake([self::API.'/geoip/*' => Http::response($this->apiGeoip())]);
 
-        $answer = app(MailcheckClient::class)->geoip(' 81.196.40.181 ');
+        $answer = app(MailcheckClient::class)->geoip(' 1.1.1.1 ');
 
-        $this->assertSame('Deva', $answer['data']['city']);
+        $this->assertSame('Cape Town', $answer['data']['city']);
         $this->assertTrue($answer['data']['success']);
         $this->assertFalse($answer['cached']);
         $this->assertFalse($answer['stale']);
         $this->assertSame('2026-11-24T13:19:14Z', $answer['fetched_at']);
         Http::assertSent(fn (Request $r) => $r->method() === 'GET'
-            && $r->url() === self::API.'/geoip/81.196.40.181'
+            && $r->url() === self::API.'/geoip/1.1.1.1'
             && $r->hasHeader('Authorization', 'Bearer test-token'));
     }
 
@@ -49,12 +49,12 @@ class GeoipTest extends TestCase
     public function test_answers_with_a_location_are_cached_locally_others_are_not(): void
     {
         Http::fake([
-            self::API.'/geoip/81.196.40.181' => Http::response($this->apiGeoip()),
+            self::API.'/geoip/1.1.1.1' => Http::response($this->apiGeoip()),
             self::API.'/geoip/10.0.0.1' => Http::response($this->apiGeoip(['ip' => '10.0.0.1', 'success' => false], ['fetched_at' => null])),
             self::API.'/geoip/8.8.8.8' => Http::response($this->apiGeoip(['ip' => '8.8.8.8'], ['stale' => true, 'cached' => true])),
         ]);
 
-        foreach (['81.196.40.181', '10.0.0.1', '8.8.8.8'] as $ip) {
+        foreach (['1.1.1.1', '10.0.0.1', '8.8.8.8'] as $ip) {
             Mailcheck::geoip($ip);
             Mailcheck::geoip($ip);
         }
@@ -67,8 +67,8 @@ class GeoipTest extends TestCase
         Http::fake([self::API.'/geoip/*' => Http::response($this->apiGeoip())]);
         $client = new MailcheckClient(self::API, 'test-token', geoipCacheMinutes: 0);
 
-        $client->geoip('81.196.40.181');
-        $client->geoip('81.196.40.181');
+        $client->geoip('1.1.1.1');
+        $client->geoip('1.1.1.1');
 
         Http::assertSentCount(2);
     }
@@ -103,18 +103,18 @@ class GeoipTest extends TestCase
     public function test_the_fake_answers_records_and_asserts(): void
     {
         $fake = Mailcheck::fake()->withGeoip([
-            '81.196.40.181' => ['city' => 'Deva', 'country_code' => 'RO'],
+            '1.1.1.1' => ['city' => 'Cape Town', 'country_code' => 'ZA'],
             '10.0.0.1' => ['success' => false, 'city' => '', 'country_code' => ''],
             '203.0.113.9' => new MailcheckApiException('GeoIP lookup is temporarily unavailable.', 503),
         ]);
         $fake->assertNoGeoipLookups();
 
-        $this->assertSame('Deva', Mailcheck::geoip('81.196.40.181')['data']['city']);
+        $this->assertSame('Cape Town', Mailcheck::geoip('1.1.1.1')['data']['city']);
         $this->assertFalse(Mailcheck::geoip('10.0.0.1')['data']['success']);
         $this->assertSame('Cape Town', Mailcheck::geoip('8.8.8.8')['data']['city']);
         $this->assertThrows(fn () => Mailcheck::geoip('203.0.113.9'), MailcheckApiException::class);
 
-        $fake->assertGeoipLookedUp('81.196.40.181');
+        $fake->assertGeoipLookedUp('1.1.1.1');
         $fake->assertGeoipLookedUp(fn (string $ip) => str_starts_with($ip, '10.'));
         $fake->assertGeoipLookedUp(null, 4);
         Http::assertNothingSent();
@@ -122,9 +122,9 @@ class GeoipTest extends TestCase
 
     public function test_the_geoip_command(): void
     {
-        Mailcheck::fake()->withGeoip(['81.196.40.181' => ['city' => 'Deva'], '203.0.113.9' => new MailcheckApiException('GeoIP lookup is temporarily unavailable.', 503)]);
+        Mailcheck::fake()->withGeoip(['1.1.1.1' => ['city' => 'Cape Town'], '203.0.113.9' => new MailcheckApiException('GeoIP lookup is temporarily unavailable.', 503)]);
 
-        $this->artisan('mailchecker:geoip 81.196.40.181')->expectsOutputToContain('Deva')->assertSuccessful();
+        $this->artisan('mailchecker:geoip 1.1.1.1')->expectsOutputToContain('Cape Town')->assertSuccessful();
         $this->artisan('mailchecker:geoip 203.0.113.9')->expectsOutputToContain('temporarily unavailable')->assertFailed();
     }
 }

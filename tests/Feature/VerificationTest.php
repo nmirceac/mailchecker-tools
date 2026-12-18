@@ -47,6 +47,7 @@ class VerificationTest extends TestCase
             $this->fail('expected a refusal');
         } catch (MailcheckApiException $e) {
             $this->assertSame(422, $e->status);
+            $this->assertSame('mrz_not_found', $e->reason);
         }
         unlink($photo);
 
@@ -90,7 +91,9 @@ class VerificationTest extends TestCase
         $this->assertSame('2026-12-02', Mailcheck::nextWorkingDay('RO', '2026-11-30'));
 
         $fake->assertVerified('id_number');
-        $fake->assertVerified('bank_account', 2);
+        $fake->assertVerified('bank_account', times: 2);
+        $fake->assertVerified('id_number', '1630615123457');
+        $fake->assertVerified('mrz', fn (?string $mrz) => str_starts_with((string) $mrz, 'P<UTO'));
         $fake->assertVerified('mrz');
 
         $fake->withDocuments(['licence' => new MailcheckApiException('No licence barcode was found.', 422)]);

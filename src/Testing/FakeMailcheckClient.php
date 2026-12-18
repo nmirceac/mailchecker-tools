@@ -1096,7 +1096,7 @@ class FakeMailcheckClient extends MailcheckClient
     {
         $this->verifications[] = ['kind' => 'mrz', 'input' => $image ?? $mrz];
         if ($image !== null || isset($this->documentAnswers['mrz'])) {
-            $answer = $this->documentAnswers['mrz'] ?? new MailcheckApiException('No machine-readable zone was found.', 422);
+            $answer = $this->documentAnswers['mrz'] ?? new MailcheckApiException('No machine-readable zone was found.', 422, reason: 'mrz_not_found');
             if ($answer instanceof Throwable) {
                 throw $answer;
             }
@@ -1118,7 +1118,7 @@ class FakeMailcheckClient extends MailcheckClient
     {
         $this->verifications[] = ['kind' => 'za_id_document', 'input' => $image ?? $barcode];
         if ($image !== null || isset($this->documentAnswers['za_id_document'])) {
-            $answer = $this->documentAnswers['za_id_document'] ?? new MailcheckApiException('No ID number barcode was found.', 422);
+            $answer = $this->documentAnswers['za_id_document'] ?? new MailcheckApiException('No ID number barcode was found.', 422, reason: 'barcode_not_found');
             if ($answer instanceof Throwable) {
                 throw $answer;
             }
@@ -1138,10 +1138,17 @@ class FakeMailcheckClient extends MailcheckClient
         return $this->holidayAnswers[strtoupper($country).':'.$year] ?? [];
     }
 
-    /** Assert a verification of this kind (id_number, bank_account, licence, mrz, za_id_document, calendar) was made ($times times). */
-    public function assertVerified(string $kind, int $times = 1, ?Closure $filter = null): void
+    /**
+     * Assert a verification of this kind (id_number, bank_account, licence, mrz, za_id_document, calendar) was made
+     * ($times times), with this input (the number, IBAN, MRZ text, file path…) or one the callback accepts.
+     */
+    public function assertVerified(string $kind, string|Closure|null $input = null, int $times = 1): void
     {
-        $matches = array_filter($this->verifications, fn (array $v) => $v['kind'] === $kind && ($filter === null || $filter($v['input'])));
+        $matches = array_filter($this->verifications, fn (array $v) => $v['kind'] === $kind && match (true) {
+            $input === null => true,
+            $input instanceof Closure => (bool) $input($v['input']),
+            default => $v['input'] === $input,
+        });
 
         Assert::assertCount($times, $matches, "Unexpected number of {$kind} verifications.");
     }

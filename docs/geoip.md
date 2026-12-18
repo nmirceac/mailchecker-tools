@@ -8,12 +8,12 @@ Token ability: `geoip:lookup`.
 ```php
 use MailcheckerTools\Facades\Mailcheck;
 
-$geo = Mailcheck::geoip('81.196.40.181');   // or an IPv6 address
+$geo = Mailcheck::geoip('8.8.8.8');   // or an IPv6 address
 
 $geo['data']['success'];        // false: no location (always for private and reserved addresses)
-$geo['data']['country_code'];   // "RO"
-$geo['data']['city'];           // "Deva"
-$geo['data']['asn'];            // "AS8708 - DIGI ROMANIA S.A."
+$geo['data']['country_code'];   // "US"
+$geo['data']['city'];           // the city, where known
+$geo['data']['asn'];            // "AS15169 - Google LLC"
 $geo['cached'];                 // answered from the Mail Checker's cache
 $geo['stale'];                  // geoiplookup.io was down: an older answer
 $geo['fetched_at'];             // when it was looked up (null for private addresses)
@@ -83,7 +83,7 @@ values `Mailcheck::fake()` gives:
 ## Command line
 
 ```bash
-php artisan mailchecker:geoip 81.196.40.181
+php artisan mailchecker:geoip 8.8.8.8
 ```
 
 Prints one line per field, then where the answer came from: `fetched now`, `cached by the Mail Checker,

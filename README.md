@@ -140,16 +140,16 @@ More: [the event, headers, retries, rotating the secret](docs/webhooks.md).
 ```php
 use MailcheckerTools\Facades\Mailcheck;
 
-$geo = Mailcheck::geoip('81.196.40.181');   // or an IPv6 address
+$geo = Mailcheck::geoip('8.8.8.8');   // or an IPv6 address
 
 $geo['data']['success'];        // false: no location (always for private and reserved addresses)
-$geo['data']['country_code'];   // "RO"
-$geo['data']['city'];           // "Deva"
-$geo['data']['asn'];            // "AS8708 - DIGI ROMANIA S.A."
+$geo['data']['country_code'];   // "US"
+$geo['data']['city'];           // the city, where known
+$geo['data']['asn'];            // "AS15169 - Google LLC"
 ```
 
 Answers are kept by the Mail Checker for 30 days and in your cache for a day.
-From the command line: `php artisan mailchecker:geoip 81.196.40.181`.
+From the command line: `php artisan mailchecker:geoip 8.8.8.8`.
 
 More: [every field, freshness, errors](docs/geoip.md).
 

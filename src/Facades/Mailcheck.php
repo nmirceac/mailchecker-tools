@@ -51,7 +51,7 @@ class Mailcheck extends Facade
      * Swap in a fake client: no HTTP. Results per address, '*' for the rest (default valid):
      *
      *     Mailcheck::fake(['bad@example.com' => 'invalid', '*' => 'valid']);
-     *     Mailcheck::fake()->withGeoip(['81.196.40.181' => ['city' => 'Deva', 'country_code' => 'RO']]);
+     *     Mailcheck::fake()->withGeoip(['1.1.1.1' => ['city' => 'Cape Town', 'country_code' => 'ZA']]);
      *     Mailcheck::fake()->withPhones(['082 123 4567' => ['network' => ['current' => 'Cell C', 'ported' => true]]]);
      *     Mailcheck::fake()->withExchangeRates(['USD/ZAR' => 18.2]);
      *     Mailcheck::fake()->withIcons(['facebook' => ['url' => 'https://cdn.example/fb.png']]);

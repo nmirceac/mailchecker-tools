@@ -11,7 +11,9 @@ Verification. Needs the Mail Checker release of 2026-12-18 or later and the toke
 - `Mailcheck::holidays($country, $year)`, `isWorkingDay()`, `addWorkingDays()`, `nextWorkingDay()`, `workingDaysBetween()`: South Africa and Romania; a year is asked once and cached (`MAILCHECKER_HOLIDAYS_CACHE_DAYS`), the rest worked out locally.
 - Validation rules without a call: `IdNumber`, `Iban`, `SouthAfricanBankAccount`, `Mrz`, tested against the Mail Checker's own cases.
 - Photos and scans are sent as multipart uploads with a longer timeout (`MailcheckClient::UPLOAD_TIMEOUT`, 45 s).
-- `Mailcheck::fake()`: every new call, `withDocuments()`, `withHolidays()`, `assertVerified()`, `assertNothingVerified()`.
+- `Mailcheck::fake()`: every new call, `withDocuments()`, `withHolidays()`, `assertVerified($kind, $input = null, $times = 1)`, `assertNothingVerified()`, `$fake->verifications`.
+- `MailcheckApiException::$reason`: the Mail Checker's code for a refusal that has one (`barcode_not_found`, `mrz_not_found`, `mrz_unreadable`, `reader_unavailable`); null otherwise. A new last constructor argument, so existing code is unaffected.
+- Docs: `docs/verification.md` (every call, field, reason and error, with example answers and the decoded-card images, all from made-up data), a section in `docs/testing.md`. The GeoIP examples now use public resolvers' addresses (8.8.8.8, 1.1.1.1) instead of a residential one.
 
 ## 0.0.11 (2026-12-17), pre-release
 
