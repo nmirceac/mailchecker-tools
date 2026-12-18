@@ -21,7 +21,7 @@ class WebshotCommand extends Command
         {--selector= : Only the first element matching this CSS selector}
         {--hide=* : A CSS selector of elements to hide (repeat it)}
         {--hide-banners : Hide the usual cookie banners and chat widgets}
-        {--dark : Dark mode (the dark styles of the page)}
+        {--dark : Dark mode (the dark styles of the page; an email without any is darkened, as mail apps do)}
         {--fresh : A new webshot even if the same page was taken in the last hour}';
 
     protected $description = 'Take a webshot (an image or PDF of a page) on the Mail Checker and print its URL';

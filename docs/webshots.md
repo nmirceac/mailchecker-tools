@@ -62,7 +62,7 @@ longer.
 | `selector` | | only the first element that matches this CSS selector (an image; not with `full_page`) |
 | `hide` | | CSS selectors of elements to hide before the picture, at most 20 |
 | `hide_banners` | false | hide the usual cookie-consent banners and chat widgets (hidden, never clicked) |
-| `color_scheme` | `light` | `dark`: the page's own dark styles (`prefers-color-scheme`) |
+| `color_scheme` | `light` | `dark`: the page's own dark styles (`prefers-color-scheme`); an email without any is darkened, as the Gmail and Outlook apps do |
 | `views` | | up to 3 more pictures of the same page, resized: [more pictures](#more-pictures-of-the-same-page) |
 | `headers`, `cookies` | | sent with the page: [pages behind a login](#pages-behind-a-login) |
 | `max_age` | 3600 | seconds an earlier webshot of the same page and options is reused (0: always a new one) |
@@ -128,8 +128,9 @@ $webshot['views'][1]['image_url'];   // on a phone, in dark mode
 The raw message (an `.eml`: "Show original" or "Save as" in most mail clients, up to 5 MB) is shown as a mail client
 shows it: its HTML part (or its text), its inline images, **without scripts**. It is 800 pixels wide and taken in
 full unless you ask otherwise. `remote_content: false` loads nothing from the internet (images, styles, fonts), so no
-tracking pixel fires. Dark mode is the email's own dark styles (as Apple Mail shows them), not Gmail's or
-Outlook's forced inversion.
+tracking pixel fires. In dark mode an email is shown as the Gmail and Outlook apps show it: with its own dark styles,
+or, when it has none, darkened by the browser (photos are kept). Icons from the service (`Mailcheck::iconUrl()`) show
+in the picture as they do in a mail client.
 
 ## One element, hidden parts, dark mode
 
