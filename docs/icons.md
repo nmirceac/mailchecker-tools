@@ -151,8 +151,11 @@ All optional. Sizes and distances are percentages of the icon's size.
 | `format` | `png`, `svg`, `jpeg`, `webp` | `png` |
 | `size` | width in pixels, 8 to 1024 | 64 |
 | `colors` | one per colour slot, e.g. `['#ffffff']` (a glyph has one) | the icon's own (black); white on a shape |
-| `shape` | `none`, `circle`, `square`, `rounded` | `none` |
+| `shape` | `none`, `circle`, `square`, `rounded`, `squircle`, `hexagon` | `none` |
 | `shape_color` | a colour, or `transparent` | `#000000` |
+| `shape_color_2` | a second colour: the shape fades into it | none |
+| `gradient_angle` | the fade's direction in degrees: 0 left to right, 90 top to bottom | 90 |
+| `shadow` | `soft`: a soft shadow under the shape (it moves in a little to make room) | none |
 | `radius` | corners of `rounded`, 0 to 50 | 20 |
 | `padding` | space around the glyph, -20 to 40 (negative: bigger) | 0 (the glyph's own margin) |
 | `border_width` | a ring along the shape's edge, 0 to 20 | 0 (none) |
@@ -175,6 +178,54 @@ Rules worth knowing:
   shapes, padding and borders don't apply.
 * Parameters that don't apply, default values given explicitly and other spellings of a colour (`1877F2`,
   `#1877f2`) don't make a new file: the URL is the same.
+
+## Tabler and Lucide
+
+Besides nuz2's set and the Material Design Icons, the library has **Tabler Icons** (`tabler-*` outline and
+`tabler-*-filled`, about 7,000, MIT) and **Lucide** (`lucide-*`, about 2,200, ISC): line icons for interfaces, drawn
+in one colour like any glyph and with a margin that sits well on a shape. Find them with
+`Mailcheck::icons(['collection' => 'tabler', 'search' => 'calendar'])`.
+
+```php
+Mailcheck::iconUrl('tabler-calendar-check', ['shape' => 'squircle', 'shape_color' => '#0f766e', 'size' => 48]);
+Mailcheck::iconUrl('lucide-mail', ['colors' => ['#7e22ce'], 'size' => 24]);
+```
+
+## Avatars, badges and QR codes
+
+Drawn the same way and served from the same permanent URLs (token ability `icons:render`):
+
+```php
+Mailcheck::avatar('Ana-Maria Popescu');                                 // "AP" on a colour picked from the name
+Mailcheck::avatar('ana.popescu@example.com', ['shape' => 'squircle', 'size' => 96, 'shadow' => 'soft']);
+Mailcheck::avatar('x', ['initials' => 'WA', 'background' => '#1d4ed8']);
+
+Mailcheck::badge('Verified', options: ['icon' => 'tabler-check', 'height' => 24, 'scale' => 2]);
+Mailcheck::badge('build', 'passing', ['value_color' => '#16a34a', 'shape' => 'pill']);
+
+Mailcheck::qrCode('https://example.com/offer');                         // a QR code of the link
+Mailcheck::qrCode('https://example.com/offer', ['short_link' => true]); // of an rw2.ro link to it: scans are counted
+Mailcheck::qrCode(['type' => 'wifi', 'ssid' => 'Office', 'password' => 'secret'], ['logo' => 'tabler-wifi']);
+Mailcheck::qrCode(['type' => 'vcard', 'name' => 'Ana Popescu', 'phone' => '+40 721 000 000', 'email' => 'ana@example.com']);
+```
+
+Each returns `url`, `format`, `width`, `height`, `bytes`, `hash` and `cached` (`initials` for an avatar, `short_url`
+for a QR code's short link), and is cached like icons.
+
+* **Avatars:** `name` or `initials` (1 to 3); `shape` `circle` (default), `square`, `rounded`, `squircle`,
+  `hexagon`; `background` (by default one of 16 colours picked from the name: the same name, the same colour),
+  `background_2` and `gradient_angle`, `shadow`, `color` (white or near-black by contrast), `weight` `semibold` or
+  `medium`, `size`, `format`. Drawn on the Mail Checker from the name only; only the initials are kept with the file.
+* **Badges:** `label`, optional `value`, optional `icon` (a library glyph), `height` 14 to 128 px (the width follows
+  the text), `scale` 1 to 4, `shape` `rounded`, `square`, `pill`, `label_color`, `value_color`, `label_text_color`,
+  `value_text_color`, `weight`, `format`. Show a `scale: 2` image at half its pixel size.
+* **QR codes:** `type` `url`, `text`, `email` (`email`, `subject`, `body`), `phone`, `sms` (`phone`, `message`),
+  `wifi` (`ssid`, `password`, `encryption`, `hidden`), `vcard` (`name`, `organisation`, `title`, `phone`, `email`,
+  `website`, `address`, `note`), `geo` (`latitude`, `longitude`); `size` (256), `dark` on `light` (at least 3:1 apart,
+  else a 422; `light: transparent`), `margin` (4 modules), `error_correction` `L`, `M`, `Q`, `H`, `logo` (an icon in
+  the middle; correction becomes H). The files are public like icons: don't put in a QR code what you wouldn't put
+  in an email.
+* Text is drawn as outlines (Inter), so an SVG looks the same everywhere, without fonts.
 
 ## The answer and its URL
 

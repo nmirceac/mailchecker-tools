@@ -35,10 +35,11 @@ errors and how to test.
 | [GeoIP lookups](docs/geoip.md) | the location and network of an IP address |
 | [Phone numbers](docs/phone.md) | validity, formats, country, type, network and porting |
 | [Exchange rates](docs/exchange-rates.md) | daily rates between ten currencies, today or any past day |
-| [Icons](docs/icons.md) | **a gallery of examples with the images they produce**, every parameter, your own icons |
+| [Icons](docs/icons.md) | **a gallery of examples with the images they produce**, every parameter, your own icons; Tabler and Lucide; initials avatars, text badges and QR codes |
 | [Short links](docs/links.md) | making links, one per recipient, QR codes, click statistics, changing and deleting |
 | [Verification](docs/verification.md) | ID numbers, bank accounts, passports and ID cards, SA driving licences and ID books, holidays and working days; validation rules without a call |
 | [Webshots](docs/webshots.md) | images and PDFs of web pages or HTML: every option, waiting and the webhook, failures |
+| [Domain reports](docs/domains.md) | DNS, mail setup (SPF, DMARC, DKIM), website and certificate, safety lists, registration, a homepage picture |
 | [Configuration](docs/configuration.md) | token abilities, servers and failover, timeouts, limits, errors, every setting and command |
 | [Testing your app](docs/testing.md) | `Mailcheck::fake()` for every feature |
 
@@ -230,7 +231,15 @@ it for good. Each image below is served by `icons.weanswer.it` and was made by t
 With `MAILCHECKER_ICONS_STORE=true` the icons you asked for are kept in a table of your own: found there
 without a call, with a count of how often each is used.
 
-More: [the gallery, every parameter, finding icons, your own icons, the table](docs/icons.md).
+Avatars, badges and QR codes, drawn the same way:
+
+```php
+Mailcheck::avatar('Ana-Maria Popescu')['url'];                    // "AP" on a colour picked from the name
+Mailcheck::badge('build', 'passing', ['shape' => 'pill'])['url'];
+Mailcheck::qrCode('https://example.com/offer', ['short_link' => true])['url'];
+```
+
+More: [the gallery, every parameter, finding icons, your own icons, the table, avatars, badges, QR codes](docs/icons.md).
 
 ## Short links
 
@@ -291,6 +300,15 @@ kept 90 days. The same page and options are reused for an hour (`max_age`). A pa
 with `status: failed` and the reason. From the command line: `php artisan mailchecker:webshot https://example.com/`.
 
 More: [every option, logins, emails, watching a page, waiting and the webhook, failures](docs/webshots.md).
+
+## Domain reports
+
+```php
+$report = Mailcheck::domainReport('example.com', webshot: true);
+$report['findings'];   // [['key' => 'mail.dmarc_missing', 'level' => 'warning', 'message' => 'No DMARC record: …'], …]
+```
+
+More: [every part of the answer, waiting and the webhook](docs/domains.md).
 
 ## Testing your app
 

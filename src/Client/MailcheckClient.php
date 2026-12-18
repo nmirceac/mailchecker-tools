@@ -1174,6 +1174,127 @@ class MailcheckClient
     }
 
     /**
+     * An initials avatar's URL (POST /api/v2/avatars, token ability icons:render): the letters of $name (the first
+     * letters of its first and last words; an email address counts by its local part) on a circle in a colour picked
+     * from the name, drawn by the Mail Checker (nothing is sent anywhere else). Options: initials (1 to 3 letters
+     * instead of the name's), size, format (png, svg, jpeg, webp), shape (circle, square, rounded, squircle, hexagon),
+     * radius, background, background_2 and gradient_angle (a fade), shadow (soft), color, weight (semibold, medium).
+     * The same parameters give the same permanent URL; answers are cached like icons.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array{url: string, format: string, width: int, height: int, bytes: int|null, hash: string, cached: bool, initials?: string}
+     */
+    public function avatar(string $name, array $options = []): array
+    {
+        return $this->drawImage('avatars', ['name' => $name] + $options);
+    }
+
+    /**
+     * A text badge's URL (POST /api/v2/badges): $label, and optionally $value beside it in its own colour. Options:
+     * icon (a library glyph before the label), height (28 px), scale (1 to 4: more pixels for high-density screens),
+     * shape (rounded, square, pill), label_color, value_color, label_text_color, value_text_color, weight, format.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array{url: string, format: string, width: int, height: int, bytes: int|null, hash: string, cached: bool}
+     */
+    public function badge(string $label, ?string $value = null, array $options = []): array
+    {
+        return $this->drawImage('badges', array_filter(['label' => $label, 'value' => $value], fn ($v) => $v !== null) + $options);
+    }
+
+    /**
+     * A QR code's URL (POST /api/v2/qr-codes). $content is a URL, or the fields of another type:
+     * ['type' => 'wifi', 'ssid' => …, 'password' => …], ['type' => 'vcard', 'name' => …, 'phone' => …], text, email,
+     * phone, sms, geo. Options: size (256), format, dark and light (at least 3:1 apart; light may be transparent),
+     * margin, error_correction (L, M, Q, H), logo (a library icon in the middle), short_link (a URL only: the code holds
+     * an rw2.ro link to it, whose scans are counted; needs links:create; `short_url` in the answer).
+     *
+     * @param  string|array<string, mixed>  $content
+     * @param  array<string, mixed>  $options
+     * @return array{url: string, format: string, width: int, height: int, bytes: int|null, hash: string, cached: bool, short_url?: string}
+     */
+    public function qrCode(string|array $content, array $options = []): array
+    {
+        $body = (is_string($content) ? ['type' => 'url', 'url' => trim($content)] : $content) + $options;
+
+        return $this->drawImage('qr-codes', $body, cache: empty($body['short_link']));
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    protected function drawImage(string $path, array $body, bool $cache = true): array
+    {
+        $key = 'mailchecker-tools:'.$path.':'.sha1((string) json_encode(self::sortedKeys($body)));
+        $cache = $cache && $this->iconCacheMinutes > 0;
+        if ($cache && is_array($cached = Cache::get($key))) {
+            return $cached;
+        }
+
+        $response = $this->request('post', $path, $body);
+        $data = (array) $response->json('data');
+        $result = [
+            'url' => (string) ($data['url'] ?? ''),
+            'format' => (string) ($data['format'] ?? ''),
+            'width' => (int) ($data['width'] ?? 0),
+            'height' => (int) ($data['height'] ?? 0),
+            'bytes' => is_numeric($data['bytes'] ?? null) ? (int) $data['bytes'] : null,
+            'hash' => (string) ($data['hash'] ?? ''),
+            'cached' => (bool) $response->json('meta.cached', false),
+        ] + array_intersect_key($data, array_flip(['initials', 'short_url']));
+
+        if ($cache && $result['url'] !== '') {
+            Cache::put($key, $result, now()->addMinutes($this->iconCacheMinutes));
+        }
+
+        return $result;
+    }
+
+    /**
+     * A report on a domain (POST /api/v2/domain-reports, token ability domains:report): dns, mail (MX, SPF, DMARC,
+     * DKIM, MTA-STS, TLS-RPT, catch-all), web (http and https followed, the certificate), safety, registration (RDAP)
+     * and findings (problem, warning, info, ok), and with $webshot a picture of the homepage. Waits for it (up to 30
+     * seconds more for the webshot); a report still pending then comes back with status pending, and webhook
+     * domain.reported (MailcheckerTools\Events\DomainReported) follows. $async answers at once with status pending.
+     *
+     * @return array<string, mixed>
+     */
+    public function domainReport(string $domain, bool $webshot = false, bool $async = false, int $timeout = 60): array
+    {
+        return (array) $this->request('post', 'domain-reports', ['domain' => trim($domain), 'webshot' => $webshot, 'async' => $async], timeout: $timeout)->json('data');
+    }
+
+    /**
+     * A domain report by its id (GET /api/v2/domain-reports/{id}).
+     *
+     * @return array<string, mixed>
+     */
+    public function getDomainReport(string $id): array
+    {
+        return (array) $this->request('get', 'domain-reports/'.rawurlencode(trim($id)))->json('data');
+    }
+
+    /**
+     * The application's domain reports, newest first (GET /api/v2/domain-reports). Filters: domain, status, page,
+     * per_page (20 by default).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{data: list<array<string, mixed>>, total: int, page: int, per_page: int}
+     */
+    public function domainReports(array $filters = []): array
+    {
+        $response = $this->request('get', 'domain-reports', array_filter($filters, fn ($v) => $v !== null && $v !== ''));
+
+        return [
+            'data' => array_values((array) $response->json('data')),
+            'total' => (int) $response->json('meta.total', 0),
+            'page' => (int) $response->json('meta.page', 1),
+            'per_page' => (int) $response->json('meta.per_page', 20),
+        ];
+    }
+
+    /**
      * One API call, with failover. A connection error or a 5xx is the worker's problem: with several hosts
      * the call goes to the next one at once, and each is asked once (ck1, then ck2, then the call fails);
      * with one host it is retried `retries` times. A host that couldn't be reached, or answered 502/503/504,

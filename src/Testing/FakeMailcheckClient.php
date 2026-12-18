@@ -31,7 +31,7 @@ class FakeMailcheckClient extends MailcheckClient
     public array $batches = [];
 
     /** @var array{url: string|null, secret: string, events: list<string>, link_stats: string} */
-    public array $webhookSettings = ['url' => null, 'secret' => 'whsec_fake', 'events' => ['check.completed', 'links.clicks', 'webshot.completed', 'webshot.changed', 'webhook.test'], 'link_stats' => 'off'];
+    public array $webhookSettings = ['url' => null, 'secret' => 'whsec_fake', 'events' => ['check.completed', 'links.clicks', 'webshot.completed', 'webshot.changed', 'domain.reported', 'webhook.test'], 'link_stats' => 'off'];
 
     /** @var array<string, array<string, mixed>|Throwable> webshot answers by URL ('html' for HTML sent, 'email' for an email, '*' for the rest; a curl by its URL) */
     public array $webshotAnswers = [];
@@ -47,6 +47,12 @@ class FakeMailcheckClient extends MailcheckClient
 
     /** @var array<string, array<string, mixed>> webshots by id */
     public array $webshotStore = [];
+
+    /** @var list<array{kind: string, body: array<string, mixed>}> avatars, badges and QR codes drawn, in order */
+    public array $imagesDrawn = [];
+
+    /** @var array<string, array<string, mixed>> domain reports by id */
+    public array $domainReportStore = [];
 
     /** @var array<string, array<string, mixed>|Throwable> GeoIP answers by address ('*' for the rest) */
     public array $geoipAnswers = [];
@@ -1292,6 +1298,102 @@ class FakeMailcheckClient extends MailcheckClient
     public function assertNoPagesWatched(): void
     {
         Assert::assertSame([], $this->pagesWatched, 'A page was watched unexpectedly.');
+    }
+
+    public function avatar(string $name, array $options = []): array
+    {
+        return $this->fakeImage('avatar', ['name' => $name] + $options);
+    }
+
+    public function badge(string $label, ?string $value = null, array $options = []): array
+    {
+        return $this->fakeImage('badge', array_filter(['label' => $label, 'value' => $value], fn ($v) => $v !== null) + $options);
+    }
+
+    public function qrCode(string|array $content, array $options = []): array
+    {
+        $body = (is_string($content) ? ['type' => 'url', 'url' => trim($content)] : $content) + $options;
+        $image = $this->fakeImage('qr', $body);
+        if (! empty($body['short_link'])) {
+            $image['short_url'] = 'https://rw2.example.test/'.substr($image['hash'], 0, 7);
+        }
+
+        return $image;
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    private function fakeImage(string $kind, array $body): array
+    {
+        $this->imagesDrawn[] = ['kind' => $kind, 'body' => $body];
+        $hash = md5((string) json_encode(self::sortedKeys(['kind' => $kind] + $body)));
+        $format = (string) ($body['format'] ?? 'png');
+        $size = (int) ($body['size'] ?? ($kind === 'qr' ? 256 : 64));
+        $height = $kind === 'badge' ? (int) ($body['height'] ?? 28) * (int) ($body['scale'] ?? 1) : $size;
+        $before = array_filter(array_slice($this->imagesDrawn, 0, -1), fn (array $i) => md5((string) json_encode(self::sortedKeys(['kind' => $i['kind']] + $i['body']))) === $hash);
+        $image = [
+            'url' => 'https://icons.example.test/icons/'.substr($hash, 0, 2).'/'.$kind.'-'.$hash.'.'.($format === 'jpeg' ? 'jpg' : $format),
+            'format' => $format,
+            'width' => $kind === 'badge' ? $height * 3 : $size,
+            'height' => $height,
+            'bytes' => 1024,
+            'hash' => $hash,
+            'cached' => $before !== [],
+        ];
+        if ($kind === 'avatar') {
+            $words = preg_split('/[\s._-]+/u', trim(explode('@', (string) ($body['name'] ?? ''))[0]), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $image['initials'] = mb_strtoupper((string) ($body['initials'] ?? (count($words) > 1 ? mb_substr($words[0], 0, 1).mb_substr((string) end($words), 0, 1) : mb_substr($words[0] ?? '?', 0, 1))));
+        }
+
+        return $image;
+    }
+
+    public function domainReport(string $domain, bool $webshot = false, bool $async = false, int $timeout = 60): array
+    {
+        $domain = strtolower(trim((string) preg_replace('~^https?://([^/]+).*$~i', '$1', trim($domain))));
+        if (! preg_match('/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/', $domain)) {
+            throw new MailcheckApiException('The domain needs a full name (like example.com).', 422, ['domain' => ['The domain needs a full name (like example.com).']]);
+        }
+        $id = strtolower((string) Str::ulid());
+        $report = [
+            'id' => $id, 'domain' => $domain, 'status' => $async ? 'pending' : 'completed',
+            'findings' => $async ? [] : [['key' => 'mail.spf_ok', 'level' => 'ok', 'message' => 'SPF is set (-all).']],
+            'dns' => $async ? null : ['addresses' => [['ip' => '93.184.216.34', 'version' => 4, 'country_code' => 'US', 'country' => 'United States', 'city' => null, 'isp' => null, 'asn' => null]], 'nameservers' => [], 'caa' => []],
+            'mail' => null, 'web' => null, 'safety' => $async ? null : ['listed' => false, 'reason' => null, 'message' => null, 'google_asked' => false],
+            'registration' => null, 'webshot' => null, 'error' => null, 'checked_at' => null,
+            'created_at' => now()->utc()->format('Y-m-d\TH:i:s\Z'), 'completed_at' => $async ? null : now()->utc()->format('Y-m-d\TH:i:s\Z'),
+        ];
+
+        return $this->domainReportStore[$id] = $report;
+    }
+
+    public function getDomainReport(string $id): array
+    {
+        return $this->domainReportStore[strtolower(trim($id))] ?? throw new MailcheckApiException('The application has no domain report with this id.', 404);
+    }
+
+    public function domainReports(array $filters = []): array
+    {
+        $reports = array_values(array_filter(array_reverse(array_values($this->domainReportStore)), fn (array $r) => (blank($filters['domain'] ?? null) || $r['domain'] === strtolower((string) $filters['domain']))
+            && (blank($filters['status'] ?? null) || $r['status'] === $filters['status'])));
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = max(1, (int) ($filters['per_page'] ?? 20));
+
+        return ['data' => array_slice($reports, ($page - 1) * $perPage, $perPage), 'total' => count($reports), 'page' => $page, 'per_page' => $perPage];
+    }
+
+    /** At least one avatar, badge or QR code ($kind: avatar, badge, qr) was drawn, matching $test when given. */
+    public function assertImageDrawn(string $kind, ?callable $test = null): void
+    {
+        $matches = array_filter($this->imagesDrawn, fn (array $i) => $i['kind'] === $kind && ($test === null || $test($i['body'])));
+        Assert::assertNotEmpty($matches, "No {$kind} was drawn".($test !== null ? ' that matches.' : '.'));
+    }
+
+    public function assertDomainReported(string $domain): void
+    {
+        Assert::assertContains(strtolower($domain), array_column($this->domainReportStore, 'domain'), "No report of {$domain} was asked for.");
     }
 
     public function getWebshot(string $id): array

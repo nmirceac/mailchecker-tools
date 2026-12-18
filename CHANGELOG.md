@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Images and domain reports (batch 7). Needs the Mail Checker release with them; `domains:report` is granted to existing tokens. Docs: `docs/icons.md`, `docs/domains.md`.
+
+- `Mailcheck::avatar($name, $options)`, `badge($label, $value, $options)`, `qrCode($content, $options)`: initials avatars, text badges and QR codes (eight types, a logo, `short_link`), drawn like icons and cached the same way.
+- Icons: shapes `squircle` and `hexagon`, `shape_color_2`/`gradient_angle` (a fade), `shadow: soft`; Tabler Icons and Lucide in the library.
+- `Mailcheck::domainReport($domain, $webshot, $async, $timeout)`, `getDomainReport($id)`, `domainReports($filters)`.
+- The webhook receiver announces `domain.reported` with `MailcheckerTools\Events\DomainReported`; earlier versions answer it with "ignored".
+- `Mailcheck::fake()`: the new calls, `$fake->imagesDrawn`, `assertImageDrawn($kind, $test)`, `$fake->domainReportStore`, `assertDomainReported($domain)`.
 - Holidays: bridge days. `holidays()` lists them with `kind: "bridge"` (public holidays have `kind: "public"`); like every listed day they are days off for `isWorkingDay()`, `addWorkingDays()` and the rest. `withHolidays()` in the fake takes `['date' => …, 'kind' => 'bridge']`. Needs nothing new from the Mail Checker but its release with bridge days for the `kind` field.
 
 ## 0.0.14 (2026-12-18), pre-release

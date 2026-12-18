@@ -4,6 +4,7 @@ namespace MailcheckerTools\Webhooks;
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use MailcheckerTools\Events\DomainReported;
 use MailcheckerTools\Events\LinkClicksReported;
 use MailcheckerTools\Events\WebshotChanged;
 use MailcheckerTools\Events\WebshotCompleted;
@@ -27,6 +28,7 @@ class WebhookProcessor
             'links.clicks' => $this->linkClicks((array) ($event['data'] ?? [])),
             'webshot.completed' => $this->webshot((array) ($event['data'] ?? [])),
             'webshot.changed' => $this->webshotChanged((array) ($event['data'] ?? [])),
+            'domain.reported' => $this->domainReported((array) ($event['data'] ?? [])),
             default => 'ignored',
         };
     }
@@ -109,5 +111,22 @@ class WebhookProcessor
         event(new WebshotChanged((array) ($data['watch'] ?? []), (array) ($data['webshot'] ?? []), (array) ($data['previous'] ?? [])));
 
         return 'page changed';
+    }
+
+    /**
+     * A domain report done after the API answered: announced with DomainReported.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function domainReported(array $data): string
+    {
+        if (! isset($data['id'], $data['domain'])) {
+            Log::warning('mailchecker-tools: domain.reported event without id/domain', ['data' => $data]);
+
+            return 'invalid';
+        }
+        event(new DomainReported($data));
+
+        return 'domain reported';
     }
 }

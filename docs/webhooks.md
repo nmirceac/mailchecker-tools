@@ -52,6 +52,7 @@ Events are POSTed as JSON:
 | `links.clicks` | daily or hourly, when [switched on](#click-statistics-of-short-links): the short links clicked since the last one, with their totals |
 | `webshot.completed` | a [webshot](webshots.md#waiting-and-the-webhook) that was still being taken when the API answered is done (completed or failed): the webshot; announced with `MailcheckerTools\Events\WebshotCompleted` |
 | `webshot.changed` | when a [watched page](webshots.md#watching-a-page) changed: `data` is `{watch, webshot, previous}`; announced with `MailcheckerTools\Events\WebshotChanged` |
+| `domain.reported` | a [domain report](domains.md#waiting-and-the-webhook) that wasn't done when the API answered is done: the report; announced with `MailcheckerTools\Events\DomainReported` |
 | `webhook.test` | by `mailchecker:setup` and `Mailcheck::testWebhook()`; `data` is `{"testing": true}` |
 
 | Header | |
@@ -100,7 +101,7 @@ use MailcheckerTools\Facades\Mailcheck;
 $webhook = Mailcheck::webhook();
 $webhook['url'];      // null when none is set
 $webhook['secret'];   // "whsec_…"
-$webhook['events'];       // ['check.completed', 'links.clicks', 'webshot.completed', 'webshot.changed', 'webhook.test']
+$webhook['events'];       // ['check.completed', 'links.clicks', 'webshot.completed', 'webshot.changed', 'domain.reported', 'webhook.test']
 $webhook['link_stats'];   // 'off', 'daily' or 'hourly'
 
 Mailcheck::updateWebhook('https://your-app.example/mailchecker/webhook');
